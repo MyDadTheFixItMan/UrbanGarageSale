@@ -211,6 +211,8 @@ export const firebaseAuth = {
 
   // Get current user data
   me: async () => {
+    // Pages ask for this as soon as they draw, so wait until Firebase has restored the session.
+    await auth.authStateReady();
     const user = auth.currentUser;
     if (!user) {
       throw notSignedIn();

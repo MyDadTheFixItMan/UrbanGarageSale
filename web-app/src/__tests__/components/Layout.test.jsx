@@ -44,6 +44,17 @@ beforeEach(() => {
 });
 
 describe('Layout', () => {
+  it('shows no Log in or Log out button until Firebase says who is signed in', async () => {
+    renderLayout();
+    const signUpButton = () => screen.queryAllByRole('button', { name: /sign up \/ log in/i });
+    expect(signUpButton()).toHaveLength(0);
+    expect(logOutButton()).toHaveLength(0);
+
+    await act(() => authChanged(null));
+
+    expect(signUpButton()).toHaveLength(1);
+  });
+
   it('shows the logged-in navigation as soon as someone signs up, without a reload', async () => {
     renderLayout();
     await act(() => authChanged(null));

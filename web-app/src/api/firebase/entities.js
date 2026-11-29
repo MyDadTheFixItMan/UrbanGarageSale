@@ -159,9 +159,14 @@ export const firebaseEntities = {
     filter: async (filters = {}) => {
       const user = await signedInUser();
       if (filters.id) {
-        // The seller and admins read the listing itself; anyone else gets its public copy.
+        // The seller reads their listing itself. Admins do too while it isn't live (awaiting
+        // approval, rejected or ended, which have no public copy), but see a live listing as
+        // everyone else does, so its address also waits for 5am on the first day. The admin
+        // dashboard shows them the address.
         const own = user ? await getDoc(doc(db, 'garageSales', filters.id)).catch(() => null) : null;
-        if (own?.exists()) return [{ id: own.id, ...own.data() }];
+        if (own?.exists() && (own.data().user_id === user.uid || own.data().status !== LISTING_STATUS.ACTIVE)) {
+          return [{ id: own.id, ...own.data() }];
+        }
         const docSnap = await getDoc(doc(db, 'publicListings', filters.id));
         return docSnap.exists() ? withAddresses([{ id: docSnap.id, ...docSnap.data() }]) : [];
       }

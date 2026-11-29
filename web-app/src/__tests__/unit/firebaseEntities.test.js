@@ -141,12 +141,25 @@ describe('GarageSale.filter', () => {
     expect(store.queries).toHaveLength(0);
   });
 
-  it('gives a seller or admin the listing itself', async () => {
-    store.getDoc.mockResolvedValue(docSnap({ id: 'sale-9', title: 'Big sale', address: '1 Smith St' }));
-    await expect(firebaseEntities.GarageSale.filter({ id: 'sale-9' })).resolves.toEqual([{ id: 'sale-9', title: 'Big sale', address: '1 Smith St' }]);
+  it('gives a seller the listing itself', async () => {
+    store.getDoc.mockResolvedValue(docSnap({ id: 'sale-9', title: 'Big sale', address: '1 Smith St', user_id: 'user-1', status: 'active' }));
+    await expect(firebaseEntities.GarageSale.filter({ id: 'sale-9' })).resolves.toEqual([{ id: 'sale-9', title: 'Big sale', address: '1 Smith St', user_id: 'user-1', status: 'active' }]);
     expect(store.getDoc.mock.calls[0][0].path).toEqual(['garageSales', 'sale-9']);
     await firebaseEntities.GarageSale.filter({ user_id: 'user-1' });
     expect(store.queries[0].collection).toBe('garageSales');
+  });
+
+  it("gives an admin someone else's live listing as everyone sees it, but a listing awaiting approval in full", async () => {
+    const full = { id: 'sale-9', title: 'Big sale', address: '1 Smith St', user_id: 'seller-2', status: 'active' };
+    const copy = { id: 'sale-9', title: 'Big sale', suburb: 'Fitzroy', approximate_location: true, address_visible_from: future };
+    store.getDoc.mockImplementation(async (ref) => docSnap(ref.path[0] === 'garageSales' ? full : ref.path[0] === 'publicListings' ? copy : null));
+    const [live] = await firebaseEntities.GarageSale.filter({ id: 'sale-9' });
+    expect(live.address).toBeUndefined();
+    expect(live.suburb).toBe('Fitzroy');
+
+    store.getDoc.mockImplementation(async (ref) => docSnap(ref.path[0] === 'garageSales' ? { ...full, status: 'pending_approval' } : null));
+    const [waiting] = await firebaseEntities.GarageSale.filter({ id: 'sale-9' });
+    expect(waiting.address).toBe('1 Smith St');
   });
 
   // Public copies with the given ids, and the address of each, as Firestore would return them.

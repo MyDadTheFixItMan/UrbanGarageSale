@@ -209,6 +209,7 @@ export default function ListingDetails() {
                     onClick={handleShare}
                     className="flex-shrink-0 bg-white"
                     aria-label="Share this listing"
+                    title="Share this listing"
                 >
                     <Share2 className="w-5 h-5" />
                 </Button>

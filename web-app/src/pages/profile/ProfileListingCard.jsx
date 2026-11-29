@@ -98,6 +98,18 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
                 )}
 
                 {actions.print && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full h-9 mb-3 text-sm font-medium"
+                        onClick={() => onPrint(listing)}
+                    >
+                        <Printer className="w-4 h-4 mr-1.5" />
+                        Print sale poster
+                    </Button>
+                )}
+
+                {actions.print && (
                     <PrintSaleTagsDialog>
                         <Button size="sm" variant="outline" className="w-full h-9 mb-3 text-sm font-medium">
                             <Tag className="w-4 h-4 mr-1.5" />
@@ -135,7 +147,7 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
 
                     <AlertDialog>
                         <AlertDialogTrigger asChild>
-                            <Button size="sm" variant="ghost" className="h-9 px-2 text-slate-400 hover:text-red-600 hover:bg-red-50" aria-label="Delete listing">
+                            <Button size="sm" variant="ghost" className="h-9 px-2 text-slate-400 hover:text-red-600 hover:bg-red-50" title="Delete listing" aria-label="Delete listing">
                                 <Trash2 className="w-4 h-4" />
                             </Button>
                         </AlertDialogTrigger>
@@ -154,19 +166,6 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>
-
-                    {actions.print && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-9 px-2"
-                            onClick={() => onPrint(listing)}
-                            title="Print garage sale sign"
-                            aria-label="Print garage sale sign"
-                        >
-                            <Printer className="w-4 h-4" />
-                        </Button>
-                    )}
                 </div>
             </div>
         </div>

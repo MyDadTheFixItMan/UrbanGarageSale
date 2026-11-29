@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { firebase } from '@/api/firebaseClient';
 import { useQuery } from '@tanstack/react-query';
-import { canBeSaved, canBeShared, hasFinished, SALE_TYPE_LABELS } from '@/lib/listings';
+import { addressShownFrom, canBeSaved, canBeShared, hasFinished, hasStreetAddress, SALE_TYPE_LABELS } from '@/lib/listings';
 import { listingShareUrl, openShareSheet, shareSheetData, SHARE_CHANNELS } from '@/lib/share';
 import ListingPlaceholder from '@/components/listings/ListingPlaceholder';
 import ShareListingDialog from '@/components/listings/ShareListingDialog';
@@ -226,8 +226,13 @@ export default function ListingDetails() {
             )}
 
             {/* Visitors only have the suburb (the public copy has no address), so directions
-                need signing in. */}
-            {isAuthenticated ? (
+                need signing in, and signed-in users get them from 5am on the sale's first day. */}
+            {isAuthenticated && !hasStreetAddress(sale) ? (
+                <Button disabled className="flex-1 bg-navy hover:bg-navy-dark gap-2">
+                    <Navigation className="w-5 h-5" />
+                    Directions from 5am
+                </Button>
+            ) : isAuthenticated ? (
                 <Button
                     onClick={handleGetDirections}
                     className="flex-1 bg-navy hover:bg-navy-dark gap-2"
@@ -449,9 +454,15 @@ export default function ListingDetails() {
                                         <p className="font-medium text-navy">
                                             {[sale.suburb, sale.state, sale.postcode].filter(Boolean).join(' ')}
                                         </p>
-                                        <p className="text-sm text-slate-500">
-                                            <Link to={createPageUrl('Login')} className="text-navy underline">Sign in</Link> to see the street address.
-                                        </p>
+                                        {isAuthenticated ? (
+                                            <p className="text-sm text-slate-500">
+                                                The full street address is shown from {addressShownFrom(sale) || '5am on the day of the sale'}.
+                                            </p>
+                                        ) : (
+                                            <p className="text-sm text-slate-500">
+                                                <Link to={createPageUrl('Login')} className="text-navy underline">Sign in</Link> to see the street address from {addressShownFrom(sale) || '5am on the day of the sale'}.
+                                            </p>
+                                        )}
                                     </div>
                                 )}
                             </div>

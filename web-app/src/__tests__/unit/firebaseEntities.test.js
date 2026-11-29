@@ -90,7 +90,8 @@ describe('GarageSale.filter', () => {
   it('caps public searches without a location', async () => {
     await firebaseEntities.GarageSale.filter({ status: 'active' });
     expect(store.queries).toHaveLength(1);
-    expect(wheres(store.queries[0])).toEqual(['status==active']);
+    expect(store.queries[0].collection).toBe('publicListings');
+    expect(wheres(store.queries[0])).toEqual([]);
     expect(limitOf(store.queries[0])).toBe(200);
   });
 
@@ -140,11 +141,73 @@ describe('GarageSale.filter', () => {
     expect(store.queries).toHaveLength(0);
   });
 
-  it('gives signed-in users the listings themselves', async () => {
-    await firebaseEntities.GarageSale.filter({ id: 'sale-9' });
+  it('gives a seller or admin the listing itself', async () => {
+    store.getDoc.mockResolvedValue(docSnap({ id: 'sale-9', title: 'Big sale', address: '1 Smith St' }));
+    await expect(firebaseEntities.GarageSale.filter({ id: 'sale-9' })).resolves.toEqual([{ id: 'sale-9', title: 'Big sale', address: '1 Smith St' }]);
     expect(store.getDoc.mock.calls[0][0].path).toEqual(['garageSales', 'sale-9']);
-    await firebaseEntities.GarageSale.filter({ status: 'active' });
+    await firebaseEntities.GarageSale.filter({ user_id: 'user-1' });
     expect(store.queries[0].collection).toBe('garageSales');
+  });
+
+  // Public copies with the given ids, and the address of each, as Firestore would return them.
+  function publicAndAddresses(copies, addresses) {
+    store.getDoc.mockImplementation(async (ref) => {
+      const [name, id] = ref.path;
+      if (name === 'garageSales') throw Object.assign(new Error('denied'), { code: 'permission-denied' });
+      if (name === 'publicListings') return docSnap(copies.find((c) => c.id === id));
+      if (name === 'listingAddresses') return docSnap(addresses[id]);
+      return docSnap(null);
+    });
+  }
+  const past = { toMillis: () => Date.now() - 60000 };
+  const future = { toMillis: () => Date.now() + 86400000 };
+  const exact = { address: '1 Smith St, Fitzroy VIC 3065', latitude: -37.8, longitude: 144.98 };
+
+  it("gives other signed-in users the suburb only until 5am on the sale's first day", async () => {
+    publicAndAddresses([{ id: 'sale-9', suburb: 'Fitzroy', latitude: -37.81, longitude: 144.97, approximate_location: true, address_visible_from: future }], { 'sale-9': exact });
+    const [sale] = await firebaseEntities.GarageSale.filter({ id: 'sale-9' });
+    expect(sale.address).toBeUndefined();
+    expect(sale.approximate_location).toBe(true);
+    expect(store.getDoc.mock.calls.map((c) => c[0].path[0])).toEqual(['garageSales', 'publicListings']);
+  });
+
+  it('adds the street address and exact pin once its 5am time has passed', async () => {
+    publicAndAddresses([{ id: 'sale-9', suburb: 'Fitzroy', latitude: -37.81, longitude: 144.97, approximate_location: true, address_visible_from: past }], { 'sale-9': exact });
+    const [sale] = await firebaseEntities.GarageSale.filter({ id: 'sale-9' });
+    expect(sale).toMatchObject({ ...exact, suburb: 'Fitzroy', approximate_location: false });
+  });
+
+  it('adds addresses to search results and favourites only where they are shown', async () => {
+    const copies = [
+      { id: 'today', status: 'active', end_date: FAR_FUTURE, approximate_location: true, address_visible_from: past },
+      { id: 'later', status: 'active', end_date: FAR_FUTURE, approximate_location: true, address_visible_from: future },
+    ];
+    store.getDocs.mockResolvedValue(snapshot(copies));
+    publicAndAddresses(copies, { today: exact, later: exact });
+    const results = await firebaseEntities.GarageSale.filter({ status: 'active' });
+    expect(results.find((r) => r.id === 'today').address).toBe(exact.address);
+    expect(results.find((r) => r.id === 'later').address).toBeUndefined();
+    expect(store.getDoc.mock.calls.map((c) => c[0].path.join('/'))).toEqual(['listingAddresses/today']);
+
+    store.getDoc.mockClear();
+    const saved = await firebaseEntities.GarageSale.publicByIds(['today', 'later']);
+    expect(saved.map((r) => [r.id, r.address])).toEqual([['today', exact.address], ['later', undefined]]);
+  });
+
+  it('keeps the suburb only when an address that should be shown cannot be read', async () => {
+    const copies = [{ id: 'sale-9', status: 'active', end_date: FAR_FUTURE, approximate_location: true, address_visible_from: past }];
+    store.getDocs.mockResolvedValue(snapshot(copies));
+    store.getDoc.mockRejectedValue(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+    const [sale] = await firebaseEntities.GarageSale.filter({ status: 'active' });
+    expect(sale.address).toBeUndefined();
+  });
+
+  it('never asks for addresses for a visitor who is not signed in', async () => {
+    auth.currentUser = null;
+    store.getDocs.mockResolvedValue(snapshot([{ id: 'today', status: 'active', end_date: FAR_FUTURE, address_visible_from: past }]));
+    const [sale] = await firebaseEntities.GarageSale.filter({ status: 'active' });
+    expect(sale.address).toBeUndefined();
+    expect(store.getDoc).not.toHaveBeenCalled();
   });
 
   it('hides listings that have ended unless includePast is set', async () => {

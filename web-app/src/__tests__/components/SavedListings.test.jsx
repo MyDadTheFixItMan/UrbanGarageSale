@@ -10,7 +10,7 @@ jest.mock('@/api/firebaseClient', () => ({
     firestore: { collection: () => ({ getDocs: async () => [] }) },
     entities: {
       SavedListing: { mine: jest.fn(), delete: jest.fn() },
-      GarageSale: { getByIds: jest.fn() },
+      GarageSale: { publicByIds: jest.fn() },
     },
   },
 }));
@@ -57,7 +57,7 @@ beforeEach(() => {
   window.open = jest.fn();
   firebase.auth.isAuthenticated.mockResolvedValue(true);
   firebase.entities.SavedListing.mine.mockResolvedValue(sales.map((s) => ({ id: `saved-${s.id}`, garage_sale_id: s.id })));
-  firebase.entities.GarageSale.getByIds.mockResolvedValue(sales);
+  firebase.entities.GarageSale.publicByIds.mockResolvedValue(sales);
 });
 
 describe('Route to All', () => {
@@ -115,7 +115,7 @@ describe('Route to All', () => {
 describe('favourite cards', () => {
   it('look like the home page cards and keep View Details, Route and the remove heart', async () => {
     firebase.auth.me.mockResolvedValue({ email: 'a@b.test', address: '' });
-    firebase.entities.GarageSale.getByIds.mockResolvedValue([{ ...sales[0], suburb: 'Bell Park', sale_type: 'moving_sale' }]);
+    firebase.entities.GarageSale.publicByIds.mockResolvedValue([{ ...sales[0], suburb: 'Bell Park', sale_type: 'moving_sale' }]);
     firebase.entities.SavedListing.mine.mockResolvedValue([{ id: 'saved-bell-park', garage_sale_id: 'bell-park' }]);
 
     renderPage();
@@ -131,5 +131,35 @@ describe('favourite cards', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove from favourites' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(firebase.entities.SavedListing.delete).toHaveBeenCalledWith('saved-bell-park'));
+  });
+});
+
+describe("sales whose address isn't shown yet", () => {
+  // A public copy before 5am on its first day: suburb and approximate pin, no street address.
+  const notYet = { id: 'not-yet', title: 'not-yet', suburb: 'Belmont', latitude: -38.17, longitude: 144.35,
+    approximate_location: true, start_date: '2026-12-05', start_time: '08:00', end_time: '14:00', status: 'active' };
+
+  it('cannot be routed to until 5am on their first day', async () => {
+    firebase.auth.me.mockResolvedValue({ email: 'a@b.test', address: '' });
+    firebase.entities.GarageSale.publicByIds.mockResolvedValue([notYet]);
+    firebase.entities.SavedListing.mine.mockResolvedValue([{ id: 'saved-not-yet', garage_sale_id: 'not-yet' }]);
+
+    renderPage();
+
+    const route = await screen.findByRole('button', { name: /route from 5am/i });
+    expect(route).toBeDisabled();
+    expect(route).toHaveAttribute('title', 'Full address shown from 5am Saturday 5 December');
+  });
+
+  it('are left out of Route to All', async () => {
+    firebase.auth.me.mockResolvedValue({ email: 'a@b.test', address: '' });
+    firebase.entities.GarageSale.publicByIds.mockResolvedValue([...sales, notYet]);
+    firebase.entities.SavedListing.mine.mockResolvedValue([...sales, notYet].map((s) => ({ id: `saved-${s.id}`, garage_sale_id: s.id })));
+
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: /route to all/i }));
+    expect(window.open.mock.calls[0][0]).not.toContain('-38.17');
+    expect(toast.info).toHaveBeenCalledWith(expect.stringMatching(/left out until 5am/i));
   });
 });

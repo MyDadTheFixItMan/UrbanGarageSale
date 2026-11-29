@@ -11,7 +11,7 @@ import { documentTitle, saleTitle } from '@/lib/seo/site';
 import { createPageUrl } from '../utils';
 import {
     MapPin, Clock, Calendar, Heart, Navigation, ChevronLeft,
-    Share2, Tag, Loader2, Printer
+    Share2, Tag, Loader2, Printer, FileImage
 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -220,10 +220,10 @@ export default function ListingDetails() {
                     variant="outline"
                     onClick={() => setPrintDialogOpen(true)}
                     className="flex-shrink-0 bg-white"
-                    aria-label="Print garage sale sign"
-                    title="Print this garage sale sign"
+                    aria-label="Print sale poster"
+                    title="Print sale poster"
                 >
-                    <Printer className="w-5 h-5" />
+                    <FileImage className="w-5 h-5" />
                 </Button>
             )}
 

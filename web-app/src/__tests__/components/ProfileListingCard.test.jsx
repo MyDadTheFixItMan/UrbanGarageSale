@@ -35,4 +35,15 @@ describe('ProfileListingCard', () => {
     renderCard({ status: 'draft' });
     expect(screen.queryByRole('button', { name: 'Print sale tags' })).not.toBeInTheDocument();
   });
+
+  it('prints the sale poster from a labelled button', () => {
+    const onPrint = jest.fn();
+    render(
+      <MemoryRouter>
+        <ProfileListingCard listing={listing({ status: 'active' })} onDelete={() => {}} onPrint={onPrint} />
+      </MemoryRouter>
+    );
+    screen.getByRole('button', { name: 'Print sale poster' }).click();
+    expect(onPrint).toHaveBeenCalledWith(expect.objectContaining({ id: 'sale-1' }));
+  });
 });

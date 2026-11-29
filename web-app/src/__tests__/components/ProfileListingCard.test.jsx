@@ -25,4 +25,14 @@ describe('ProfileListingCard', () => {
     renderCard({ status: 'active', rejection_reason: 'Old reason' });
     expect(screen.queryByText('Old reason')).not.toBeInTheDocument();
   });
+
+  it('offers sale tags for a live listing', () => {
+    renderCard({ status: 'active' });
+    expect(screen.getByRole('button', { name: 'Print sale tags' })).toBeInTheDocument();
+  });
+
+  it('offers no sale tags for a listing that is not live', () => {
+    renderCard({ status: 'draft' });
+    expect(screen.queryByRole('button', { name: 'Print sale tags' })).not.toBeInTheDocument();
+  });
 });

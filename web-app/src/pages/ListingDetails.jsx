@@ -24,6 +24,7 @@ import { useToggleSaved } from '@/lib/useToggleSaved';
 import { directionsUrl, saleLocation } from '@/lib/route';
 import { ADMIN_TABS } from './admin/tabs';
 import ReportListing from '@/components/listings/ReportListing';
+import PrintSaleTagsDialog from '@/components/listings/PrintSaleTagsDialog';
 import {
     Dialog,
     DialogContent,
@@ -223,6 +224,21 @@ export default function ListingDetails() {
                 >
                     <Printer className="w-5 h-5" />
                 </Button>
+            )}
+
+            {/* Wide screens only: on phones a fourth button pushes Get Directions off the screen.
+                Phones print tags from the listing's card on the Profile page. */}
+            {isOwner && (
+                <PrintSaleTagsDialog>
+                    <Button
+                        variant="outline"
+                        className="hidden lg:inline-flex flex-shrink-0 bg-white"
+                        aria-label="Print sale tags"
+                        title="Print price tags for your items"
+                    >
+                        <Tag className="w-5 h-5" />
+                    </Button>
+                </PrintSaleTagsDialog>
             )}
 
             {/* Visitors only have the suburb (the public copy has no address), so directions

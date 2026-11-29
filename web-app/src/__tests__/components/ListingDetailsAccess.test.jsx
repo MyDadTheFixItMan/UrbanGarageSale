@@ -50,7 +50,7 @@ async function renderListing({ listing = fullListing, userId = 'someone-else', u
   if (userId) await waitFor(() => expect(firebase.auth.me).toHaveBeenCalled());
 }
 
-const printButtons = () => screen.queryAllByRole('button', { name: /print garage sale sign/i });
+const printButtons = () => screen.queryAllByRole('button', { name: /print sale poster/i });
 
 beforeEach(() => {
   jest.clearAllMocks();

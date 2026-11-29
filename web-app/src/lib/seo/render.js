@@ -180,7 +180,7 @@ function navHtml() {
 const wrap = (inner) => `<main class="max-w-3xl mx-auto px-4 py-10 text-slate-700">${inner}${navHtml()}</main>`;
 
 // The tags in the <head> that differ from page to page.
-export function headHtml({ title, description, canonical, index = true, image = DEFAULT_IMAGE, ogType = 'website', jsonLd = [] }) {
+export function headHtml({ title, description, canonical, index = true, image = DEFAULT_IMAGE, ogType = 'website', jsonLd = [], preloadImage = '' }) {
     const e = escapeHtml;
     const fullTitle = documentTitle(title);
     const size = image.width && image.height
@@ -198,6 +198,8 @@ export function headHtml({ title, description, canonical, index = true, image = 
         `<meta property="og:image" content="${e(image.url)}" />${size}`,
         `<meta property="og:image:alt" content="${e(image.alt || SITE_NAME)}" />`,
         '<meta name="twitter:card" content="summary_large_image" />',
+        // The photo the page will show first: start downloading it before the app has loaded.
+        preloadImage ? `<link rel="preload" as="image" href="${e(preloadImage)}" fetchpriority="high" />` : '',
         ...jsonLd.map((data) => `<script type="application/ld+json">${jsonForScript(data)}</script>`),
     ];
     return tags.filter(Boolean).map((tag) => `    ${tag}`).join('\n');
@@ -273,6 +275,8 @@ export function salePage({ id, listing, placeSlug, today = melbourneToday() }) {
             canonical: `${SITE_URL}${path}`,
             image: photo ? { url: photo, alt: truncate(listing.title || saleTypeName(listing), 100) } : DEFAULT_IMAGE,
             jsonLd: [saleEventJsonLd(listing, id)],
+            // ListingDetails.jsx shows photos[0] large.
+            preloadImage: isHttpsUrl(listing.photos?.[0]) ? listing.photos[0] : '',
         }),
         body: wrap(
             `<h1 class="text-2xl font-bold text-navy-dark">${escapeHtml(listing.title || saleTypeName(listing))}</h1>`

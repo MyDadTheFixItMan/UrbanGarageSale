@@ -102,6 +102,15 @@ describe('pages', () => {
         expect(page.head + page.body).not.toContain('Smith St');
     });
 
+    test('a sale page asks the browser to start downloading its first photo straight away', () => {
+        const page = salePage({ id: 'abc123', listing: sale(), placeSlug: 'st-kilda-east-vic', today: TODAY });
+        expect(page.head).toContain('<link rel="preload" as="image" href="https://firebasestorage.googleapis.com/photo.jpg" fetchpriority="high" />');
+        const noPhoto = salePage({ id: 'abc123', listing: sale({ photos: [] }), placeSlug: 'st-kilda-east-vic', today: TODAY });
+        expect(noPhoto.head).not.toContain('rel="preload"');
+        const notHttps = salePage({ id: 'abc123', listing: sale({ photos: ['javascript:alert(1)'] }), placeSlug: 'st-kilda-east-vic', today: TODAY });
+        expect(notHttps.head).not.toContain('rel="preload"');
+    });
+
     test('Event data escapes "<" so a title cannot close the script tag', () => {
         const page = salePage({ id: 'abc123', listing: sale({ title: '</script><b>' }), placeSlug: 'st-kilda-east-vic', today: TODAY });
         expect(page.head).not.toContain('</script><b>');

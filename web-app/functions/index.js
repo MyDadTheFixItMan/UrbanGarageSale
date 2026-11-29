@@ -1057,6 +1057,8 @@ async function deleteAccountData(userId) {
     }
     // Listing photos live under listings/<uid>/ (storage.rules).
     await getStorage().bucket().deleteFiles({ prefix: `listings/${userId}/` });
+    // Which link first brought them to the site (marketing department).
+    await marketing.deleteAttribution(userId);
 
     const payments = await db.collection('payments').where('user_id', '==', userId).get();
     const batch = db.batch();
@@ -1345,4 +1347,103 @@ exports.adminTopPostcodes = callable([], async (request) => {
         .slice(0, 10)
         .map(([name, count]) => ({ name, count }));
     return { postcodes };
+});
+
+// ---------------------------------------------------------------------------
+// AI marketing department (lib/marketing/, docs/AI_MARKETING.md)
+// ---------------------------------------------------------------------------
+// Switches in functions/.env: MARKETING_SCHEDULE=on runs the daily/weekly/monthly cycles,
+// MARKETING_PUBLISH_ENABLED=true lets approved posts go out. Both default to off. Nothing is ever
+// published without the owner's approval of that exact content (lib/marketing/posts.js).
+const { createMarketing } = require('./lib/marketing/service');
+
+const marketing = createMarketing({
+    db,
+    FieldValue,
+    Timestamp,
+    bucket: () => getStorage().bucket(),
+    logger,
+    getAnthropic,
+    sendEmail,
+    audit,
+    appUrl: APP_URL,
+    adminEmail: ADMIN_REVIEW_EMAIL,
+});
+
+// META_PAGE_ACCESS_TOKEN must exist in Secret Manager before deploying (set it to
+// "not-configured" until the Facebook Page is connected).
+const MARKETING_SECRETS = ['ANTHROPIC_API_KEY', 'SENDGRID_API_KEY', 'META_PAGE_ACCESS_TOKEN'];
+const marketingSchedule = (schedule, cadence) => onSchedule({
+    schedule,
+    timeZone: TIME_ZONE,
+    secrets: MARKETING_SECRETS,
+    timeoutSeconds: 1800,
+    memory: '1GiB',
+    retryCount: 0,
+}, async () => {
+    if (!marketing.settings.schedule) {
+        logger.info(`Marketing ${cadence} run skipped: MARKETING_SCHEDULE is off`);
+        return;
+    }
+    const result = await marketing.runCycle(cadence, 'schedule');
+    logger.info(`Marketing ${cadence} run`, result);
+});
+
+exports.marketingDailyRun = marketingSchedule('every day 06:00', 'daily');
+exports.marketingWeeklyRun = marketingSchedule('every monday 07:00', 'weekly');
+exports.marketingMonthlyRun = marketingSchedule('1 of month 08:00', 'monthly');
+
+// Approved posts whose time has come. Does nothing unless MARKETING_PUBLISH_ENABLED=true.
+exports.marketingPublishDue = onSchedule({
+    schedule: 'every 15 minutes',
+    timeZone: TIME_ZONE,
+    secrets: ['SENDGRID_API_KEY', 'META_PAGE_ACCESS_TOKEN'],
+    timeoutSeconds: 300,
+    retryCount: 0,
+}, async () => {
+    const result = await marketing.publishDue();
+    if (result.results?.length) logger.info('Marketing publish', result);
+});
+
+const marketingResult = (result) => {
+    if (result?.error) throw new HttpsError(result.error, result.message);
+    return result;
+};
+
+// "Run now" on the Marketing tab. Runs even while the schedule is off (the owner chose to).
+exports.marketingRunNow = onCall({ secrets: MARKETING_SECRETS, enforceAppCheck: ENFORCE_APP_CHECK, timeoutSeconds: 1800, memory: '1GiB' }, async (request) => {
+    const uid = requireAdmin(request);
+    await rateLimit(uid, 'marketingRunNow', 2);
+    const cadence = ['daily', 'weekly', 'monthly'].includes(request.data?.cadence) ? request.data.cadence : 'daily';
+    return marketing.runCycle(cadence, uid);
+});
+
+// The owner's approve / reject / request changes / posted-by-hand on a social post.
+exports.marketingReviewPost = callable([], async (request) => {
+    const uid = requireAdmin(request);
+    await rateLimit(uid, 'marketingReviewPost', 30);
+    return marketingResult(await marketing.reviewPost({ uid, email: request.auth.token.email }, request.data));
+});
+
+exports.marketingSaveSettings = callable([], async (request) => {
+    const uid = requireAdmin(request);
+    await rateLimit(uid, 'marketingSaveSettings', 10);
+    return marketingResult(await marketing.saveSettings(uid, request.data));
+});
+
+// Which switches are on and what is connected (no secret values), for the Marketing tab.
+exports.marketingStatus = callable(['ANTHROPIC_API_KEY', 'META_PAGE_ACCESS_TOKEN'], async (request) => {
+    requireAdmin(request);
+    return marketing.status();
+});
+
+// Called once by the website after sign-up with the UTM tags of the link that first brought the
+// person to the site, so registrations and listings can be traced to campaigns.
+exports.marketingRecordSignup = callable([], async (request) => {
+    const { uid } = requireAuth(request);
+    await rateLimit(uid, 'marketingRecordSignup', 5);
+    // Only new accounts: an existing member arriving from a post later is not a new registration.
+    const created = Date.parse((await auth.getUser(uid)).metadata.creationTime);
+    if (!(Date.now() - created < 24 * 60 * 60 * 1000)) return { recorded: false };
+    return marketing.recordSignup(uid, request.data);
 });

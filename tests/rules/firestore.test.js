@@ -561,3 +561,22 @@ test('app settings are readable when signed in and writable by admins only', asy
   await assertSucceeds(getDoc(doc(as.user('alice'), 'appSettings/default')));
   await assertFails(getDoc(doc(as.anon(), 'appSettings/default')));
 });
+
+test('the marketing department is readable by admins only and writable by nobody from a browser', async () => {
+  await seed('marketing/hq', { spend: { usd: 1 } });
+  await seed('marketing/hq/posts/p1', { status: 'pending_approval', caption: 'Hi', version: 1 });
+  await seed('marketing/hq/attribution/alice', { source: 'facebook' });
+
+  await assertSucceeds(getDoc(doc(as.admin(), 'marketing/hq/posts/p1')));
+  await assertSucceeds(getDoc(doc(as.admin(), 'marketing/hq')));
+  await assertFails(getDoc(doc(as.adminNo2fa(), 'marketing/hq/posts/p1')));
+  await assertFails(getDoc(doc(as.user('alice'), 'marketing/hq/posts/p1')));
+  // Not even someone's own sign-up source.
+  await assertFails(getDoc(doc(as.user('alice'), 'marketing/hq/attribution/alice')));
+  await assertFails(getDoc(doc(as.anon(), 'marketing/hq')));
+
+  // Approvals go through the marketingReviewPost function; an admin can't approve by writing.
+  await assertFails(updateDoc(doc(as.admin(), 'marketing/hq/posts/p1'), { status: 'approved' }));
+  await assertFails(setDoc(doc(as.admin(), 'marketing/hq/posts/p2'), { status: 'approved' }));
+  await assertFails(setDoc(doc(as.user('alice'), 'marketing/hq/attribution/alice'), { source: 'x' }));
+});

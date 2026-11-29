@@ -27,7 +27,7 @@ const SMALLEST_SCALE = 0.6;
 // The sign's fonts, from public/fonts. Loaded once; if they're slow or fail, the flyer is drawn in
 // the fallback fonts rather than not at all.
 let fontsLoading;
-function fontsReady() {
+export function fontsReady() {
     if (!fontsLoading) {
         const faces = [
             new FontFace('Anton', 'url(/fonts/anton-latin.woff2)'),
@@ -40,7 +40,7 @@ function fontsReady() {
     return Promise.race([fontsLoading, new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS))]);
 }
 
-function loadImage(src) {
+export function loadImage(src) {
     return new Promise((resolve) => {
         const image = new Image();
         image.onload = () => resolve(image);
@@ -90,7 +90,7 @@ export function wrapLines(widthOf, value, width, maxLines) {
     });
 }
 
-function roundedRect(ctx, x, y, width, height, radius) {
+export function roundedRect(ctx, x, y, width, height, radius) {
     const r = Math.min(radius, width / 2, height / 2);
     ctx.beginPath();
     ctx.moveTo(x + r, y);

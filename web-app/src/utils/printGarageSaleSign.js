@@ -24,7 +24,7 @@ const BAND_TEXT_WIDTH = 1960; // POSTER_TEXT_WIDTH less the orange band's paddin
 const ADDRESS_CHAR_WIDTH = 0.58; // Heavy Archivo in mixed case
 const DISPLAY_CHAR_WIDTH = 0.5; // Anton capitals
 const DAYS_CHAR_WIDTH = 0.45; // Anton capitals, digits and spaces
-const DIALOG_CLOSE_MS = 300;
+export const DIALOG_CLOSE_MS = 300;
 const MAX_POSTER_DAYS = 3; // MAX_SALE_DAYS in pages/createListing/listingForm.js
 // The poster's fonts, served from public/fonts. The print waits this long at most for them.
 const POSTER_FONTS = ['400 100px Anton', '600 100px Archivo', '800 100px Archivo'];
@@ -108,7 +108,7 @@ export function posterFontSize(text, maxSize, lines = 1, charWidth = ADDRESS_CHA
 }
 
 // The poster's fonts, from the site itself: the poster is a blob: page, so it needs full addresses.
-function posterFontFaces(fontsUrl) {
+export function posterFontFaces(fontsUrl) {
   return `
 @font-face { font-family: Anton; font-weight: 400; src: url('${fontsUrl}/anton-latin.woff2') format('woff2'); }
 @font-face { font-family: Archivo; font-weight: 100 900; src: url('${fontsUrl}/archivo-latin.woff2') format('woff2'); }`;
@@ -116,7 +116,7 @@ function posterFontFaces(fontsUrl) {
 
 // The sheets are hidden on screen, so the browser doesn't fetch their fonts until it prints, and
 // prints in the fallback fonts. Fetch them first, but print anyway if they are slow or fail.
-function posterFontsReady(doc) {
+export function posterFontsReady(doc) {
   if (!doc.fonts) return Promise.resolve();
   const loads = Promise.all(POSTER_FONTS.map((font) => doc.fonts.load(font).catch(() => {})));
   return Promise.race([loads, new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS))]);
@@ -227,13 +227,18 @@ export async function printListingPoster(listing, size = 'A4') {
     size,
   });
 
-  // Use blob URL for better reliability with popup windows
+  openPrintWindow(posterHTML, 'listing-poster-print', 'the poster');
+}
+
+// Opens printable HTML in its own window and prints it once its fonts are in. The window closes
+// when printing finishes. A blob URL is more reliable than writing into a blank popup.
+export function openPrintWindow(html, windowName, what) {
   try {
-    const blob = new Blob([posterHTML], { type: 'text/html' });
-    const printWindow = window.open(URL.createObjectURL(blob), 'listing-poster-print', 'width=1200,height=1400,scrollbars=yes');
+    const blob = new Blob([html], { type: 'text/html' });
+    const printWindow = window.open(URL.createObjectURL(blob), windowName, 'width=1200,height=1400,scrollbars=yes');
 
     if (!printWindow) {
-      alert('Please disable popup blockers to print the poster');
+      alert(`Please disable popup blockers to print ${what}`);
       return;
     }
 

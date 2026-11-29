@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { Trash2, Eye, Pencil, Printer, Share2 } from 'lucide-react';
+import { Trash2, Eye, Pencil, Printer, Share2, Tag } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -21,6 +21,7 @@ import { createPageUrl } from '../../utils';
 import { listingActions } from './profileListings';
 import { coverImage } from '@/lib/listings';
 import ListingPlaceholder from '@/components/listings/ListingPlaceholder';
+import PrintSaleTagsDialog from '@/components/listings/PrintSaleTagsDialog';
 import { listingPath } from '@/lib/seo/site';
 
 const statusConfig = {
@@ -94,6 +95,15 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
                         <Share2 className="w-4 h-4 mr-1.5" />
                         Share your sale
                     </Button>
+                )}
+
+                {actions.print && (
+                    <PrintSaleTagsDialog>
+                        <Button size="sm" variant="outline" className="w-full h-9 mb-3 text-sm font-medium">
+                            <Tag className="w-4 h-4 mr-1.5" />
+                            Print sale tags
+                        </Button>
+                    </PrintSaleTagsDialog>
                 )}
 
                 <div className="flex gap-3">

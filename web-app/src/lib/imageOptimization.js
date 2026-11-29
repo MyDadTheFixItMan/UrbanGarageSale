@@ -55,6 +55,14 @@ export async function compressImage(file, maxWidth = 2560, maxHeight = 1920, qua
   });
 }
 
+// A listing photo as stored and shown on the sale page. 1600px on the longest side is sharper than
+// any screen shows it (about 1100px on a phone or a desktop's photo column), and is a quarter of
+// the download of the 2560px copies kept before Nov 2026, which made sale pages slow on phones.
+export const LISTING_PHOTO_MAX_PX = 1600;
+export function makeListingPhoto(file) {
+  return compressImage(file, LISTING_PHOTO_MAX_PX, LISTING_PHOTO_MAX_PX, 0.8);
+}
+
 // Small JPEG for list and map views (cards show photos at about 300px wide).
 export function makeThumbnail(file) {
   return compressImage(file, 480, 480, 0.75);

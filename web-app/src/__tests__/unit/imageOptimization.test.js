@@ -38,13 +38,13 @@ describe('Image Optimization Utilities', () => {
 });
 
 describe('makeListingPhoto', () => {
-  const realImage = global.Image;
+  const realImage = globalThis.Image;
   const realCreateElement = document.createElement.bind(document);
   let canvas;
 
   beforeEach(() => {
     // jsdom can't decode images or draw, so stand in for the photo and the canvas.
-    global.Image = class {
+    globalThis.Image = class {
       set src(_value) { this.width = this.naturalW; this.height = this.naturalH; setTimeout(() => this.onload()); }
     };
     canvas = {
@@ -55,13 +55,13 @@ describe('makeListingPhoto', () => {
   });
 
   afterEach(() => {
-    global.Image = realImage;
+    globalThis.Image = realImage;
     jest.restoreAllMocks();
   });
 
   async function photoFrom(width, height) {
-    global.Image.prototype.naturalW = width;
-    global.Image.prototype.naturalH = height;
+    globalThis.Image.prototype.naturalW = width;
+    globalThis.Image.prototype.naturalH = height;
     const { makeListingPhoto } = await import('@/lib/imageOptimization');
     return makeListingPhoto(new File(['raw'], 'garage.jpg', { type: 'image/jpeg' }));
   }

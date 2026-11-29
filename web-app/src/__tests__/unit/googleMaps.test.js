@@ -2,12 +2,12 @@
 
 let loadGoogleMaps;
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.resetModules();
   jest.useFakeTimers();
   document.head.innerHTML = '';
   delete window.google;
-  ({ loadGoogleMaps } = require('@/lib/googleMaps'));
+  ({ loadGoogleMaps } = await import('@/lib/googleMaps'));
 });
 
 afterEach(() => {

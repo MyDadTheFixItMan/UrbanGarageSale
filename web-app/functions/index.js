@@ -17,7 +17,7 @@ const {
     isUnpaidListing, isExpiredDraft, refundablePayments, storagePathFromUrl, SUPPORT_EMAIL,
 } = require('./lib/helpers');
 const listingReview = require('./lib/listingReview');
-const { publicListing } = require('./lib/publicListing');
+const { publicListing, listingAddress } = require('./lib/publicListing');
 const freeCodes = require('./lib/freeListingCodes');
 const indexNow = require('./lib/indexNow');
 const weekly = require('./lib/weeklyEmail');
@@ -832,17 +832,19 @@ const reviewTrigger = (document, handler) => onDocumentWritten({
     memory: '512MiB',
 }, handler);
 
-// Keeps publicListings, the copy of live listings without the street address that visitors who
-// aren't signed in read (lib/publicListing.js), in step with garageSales. It copies the listing as
+// Keeps publicListings, the copy of live listings without the street address that everyone but
+// the seller reads, and listingAddresses, the street address signed-in users may read from 5am on
+// the sale's first day (lib/publicListing.js), in step with garageSales. It copies the listing as
 // it is now rather than as this event saw it, so retried or out-of-order events can't leave an
-// old copy behind. scripts/sync-public-listings.mjs rebuilds the whole collection.
+// old copy behind. scripts/sync-public-listings.mjs rebuilds both collections.
 exports.syncPublicListing = onDocumentWritten({ document: 'garageSales/{saleId}', region: DATABASE_REGION }, async (event) => {
     const { saleId } = event.params;
-    const listing = await db.collection('garageSales').doc(saleId).get();
-    const copy = publicListing(listing.data());
-    const publicRef = db.collection('publicListings').doc(saleId);
-    if (copy) await publicRef.set(copy);
-    else await publicRef.delete();
+    const listing = (await db.collection('garageSales').doc(saleId).get()).data();
+    const copies = [
+        [db.collection('publicListings').doc(saleId), publicListing(listing)],
+        [db.collection('listingAddresses').doc(saleId), listingAddress(listing)],
+    ];
+    await Promise.all(copies.map(([ref, copy]) => (copy ? ref.set(copy) : ref.delete())));
 });
 
 // Tells Bing and DuckDuckGo (IndexNow, lib/indexNow.js) when a sale page appears, changes in a

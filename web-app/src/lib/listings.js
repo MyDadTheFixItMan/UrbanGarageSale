@@ -49,6 +49,19 @@ export const hasFinished = (listing, today = format(new Date(), 'yyyy-MM-dd')) =
     listing.status === LISTING_STATUS.COMPLETED || Boolean(listing.end_date && listing.end_date < today);
 
 // Mirrors isPaidOrApproved() in firestore.rules.
+// Whether the sale's street address and exact pin are known here: always for the seller and
+// admins, and for other signed-in users from 5am on the sale's first day. Until then listings
+// carry the suburb and an approximate pin only (approximate_location).
+export const hasStreetAddress = (listing) => Boolean(listing?.address) && !listing.approximate_location;
+
+// When the street address is shown, e.g. "5am Saturday 5 December" (5am on the first day, the
+// sale's own local time), or null without a start date.
+export function addressShownFrom(listing) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(listing?.start_date ?? ''));
+  if (!match) return null;
+  return `5am ${format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])), 'EEEE d MMMM')}`;
+}
+
 export const isPaidOrApproved = (listing) => isLiveStatus(listing) || isPaid(listing.payment_status);
 
 // The image to show for a listing in lists and on the map: the cover photo's thumbnail when

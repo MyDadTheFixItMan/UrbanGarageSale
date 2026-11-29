@@ -30,7 +30,7 @@ jest.mock('firebase/auth', () => {
   };
 });
 jest.mock('firebase/firestore', () => ({ doc: jest.fn(), getDoc: jest.fn(), setDoc: jest.fn() }));
-jest.mock('@/api/firebase/app', () => ({ auth: { currentUser: null }, authRecaptchaReady: Promise.resolve(), db: {}, isDevelopment: true }));
+jest.mock('@/api/firebase/app', () => ({ auth: { currentUser: null, authStateReady: async () => {} }, authRecaptchaReady: Promise.resolve(), db: {}, isDevelopment: true }));
 jest.mock('@/lib/api-base', () => ({ API_BASE_URL: 'https://api.test', apiFetch: jest.fn() }));
 
 import * as sdk from 'firebase/auth';
@@ -298,5 +298,22 @@ describe('hasSecondFactorSession', () => {
 
   it('is false when signed out', async () => {
     await expect(firebaseAuth.hasSecondFactorSession()).resolves.toBe(false);
+  });
+});
+
+describe('me', () => {
+  it('waits for Firebase to restore the session before reading the signed-in user', async () => {
+    const firestore = jest.requireMock('firebase/firestore');
+    firestore.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ role: 'user', full_name: 'Sam' }) });
+    let restored;
+    auth.authStateReady = () => new Promise((resolve) => { restored = resolve; });
+
+    const result = firebaseAuth.me();
+    // Firebase finishes restoring the saved sign-in after the page has asked.
+    auth.currentUser = signedInUser();
+    restored();
+
+    await expect(result).resolves.toMatchObject({ id: 'user-1', email: 'seller@example.com', full_name: 'Sam' });
+    auth.authStateReady = async () => {};
   });
 });

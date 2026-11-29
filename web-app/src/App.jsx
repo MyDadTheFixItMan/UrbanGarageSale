@@ -7,7 +7,7 @@ import { pagesConfig } from './pages.config'
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter as Router, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
-import { AuthProvider, useAuth } from '@/lib/AuthContext';
+import { AuthProvider } from '@/lib/AuthContext';
 import { Analytics } from '@vercel/analytics/react';
 
 const { Pages, Layout, mainPage } = pagesConfig;
@@ -15,24 +15,29 @@ const SuburbSales = lazy(() => import('./pages/SuburbSales'));
 const mainPageKey = mainPage ?? Object.keys(Pages)[0];
 const MainPage = mainPageKey ? Pages[mainPageKey] : <></>;
 
-const LayoutWrapper = ({ children, currentPageName }) => Layout ?
-  <Layout currentPageName={currentPageName}>{children}</Layout>
-  : <>{children}</>;
 const Spinner = () => (
   <div className="fixed inset-0 flex items-center justify-center" role="status" aria-label="Loading">
     <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
   </div>
 );
+// While a page's code downloads, the header and footer are already showing.
+const PageSpinner = () => (
+  <div className="flex justify-center py-24" role="status" aria-label="Loading">
+    <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
+  </div>
+);
 
+const LayoutWrapper = ({ children, currentPageName }) => {
+  const page = <Suspense fallback={<PageSpinner />}>{children}</Suspense>;
+  return Layout ? <Layout currentPageName={currentPageName}>{page}</Layout> : page;
+};
+
+// Pages draw straight away, without waiting for Firebase to say who is signed in. Pages that
+// need a signed-in user wait for that themselves (firebase.auth.isAuthenticated() and me() both
+// wait for Firebase to restore the session), and the header leaves out its Log in / Log out
+// button until it knows (Layout.jsx). Waiting here used to hide every page behind a spinner.
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isLoadingPublicSettings } = useAuth();
-
-  // Show loading spinner while checking auth
-  if (isLoadingPublicSettings || isLoadingAuth) {
-    return <Spinner />;
-  }
-
-  // Render the main app. Pages other than Home are loaded on first visit (pages.config.js).
+  // Pages other than Home are loaded on first visit (pages.config.js).
   return (
     <Suspense fallback={<Spinner />}>
       <Routes>

@@ -88,7 +88,9 @@ function cleanOAuthParams() {
 // Card payments (Stripe Connect) state for the profile page: checks the account on load,
 // finishes the OAuth redirect, and runs the "create" and "link existing" popup flows.
 export function useCardPayments(user, setUser) {
-    const [enabled, setEnabled] = useState(false);
+    // Starts from the profile's stored flag, so the button doesn't show "Enable Card Payments"
+    // while Stripe is being checked.
+    const [enabled, setEnabled] = useState(() => !!user?.stripeConnectId && user?.cardPaymentsEnabled === true);
     const [creating, setCreating] = useState(false);
     const [linking, setLinking] = useState(false);
 
@@ -106,7 +108,8 @@ export function useCardPayments(user, setUser) {
         return result;
     };
 
-    // Initial status: trust Stripe over the stored flag when it can be checked.
+    // Status: show the stored flag straight away, then check with Stripe in the background and
+    // trust Stripe's answer when it comes. The button only changes if the two disagree.
     const stripeConnectId = user?.stripeConnectId;
     const storedEnabled = user?.cardPaymentsEnabled === true;
     useEffect(() => {
@@ -114,6 +117,7 @@ export function useCardPayments(user, setUser) {
             setEnabled(false);
             return;
         }
+        setEnabled(storedEnabled);
         let cancelled = false;
         verifiedCardPayments().then((verified) => {
             if (!cancelled) setEnabled(verified ?? storedEnabled);

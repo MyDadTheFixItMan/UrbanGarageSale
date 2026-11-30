@@ -7,7 +7,7 @@ import { format, parseISO } from 'date-fns';
 import { firebase } from '@/api/firebaseClient';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -17,6 +17,7 @@ import {
 import { AU_DATE } from '@/lib/format';
 import { createPageUrl } from '../../utils';
 import { ADMIN_KEY } from './usePagedQuery';
+import { TabHeader } from './adminUi';
 import { toDate, freeCodeStatus, defaultFreeCodeExpiry } from './adminStats';
 
 const CODES_KEY = [ADMIN_KEY, 'freeListingCodes'];
@@ -60,9 +61,9 @@ async function shareCode(code, expiresOn) {
 function CodeActions({ code, expiresOn }) {
     return (
         <div className="flex gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => copyCode(code)}>Copy</Button>
+            <Button type="button" size="sm" variant="outline" className="h-11 sm:h-9 bg-white" onClick={() => copyCode(code)}>Copy</Button>
             {canShare() && (
-                <Button type="button" size="sm" variant="outline" onClick={() => shareCode(code, expiresOn)}>Share</Button>
+                <Button type="button" size="sm" variant="outline" className="h-11 sm:h-9 bg-white" onClick={() => shareCode(code, expiresOn)}>Share</Button>
             )}
         </div>
     );
@@ -90,15 +91,15 @@ function CodeRow({ code, onCancel }) {
                 <Badge className={style}>{label}</Badge>
             </div>
             {recipient && <p className="text-sm text-slate-700 break-words">{recipient}</p>}
-            {code.note && <p className="text-sm text-slate-500 whitespace-pre-line break-words">{code.note}</p>}
-            <p className="text-xs text-slate-500">
+            {code.note && <p className="text-sm text-slate-600 whitespace-pre-line break-words">{code.note}</p>}
+            <p className="text-xs text-slate-600">
                 {codeDates(code, status)}
                 {code.emailed_at ? ' · Emailed' : ''}
             </p>
             {status === 'unused' && (
                 <div className="flex flex-wrap gap-2">
                     <CodeActions code={code.code ?? code.id} expiresOn={code.expires_on} />
-                    <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => onCancel(code)}>
+                    <Button type="button" size="sm" variant="ghost" className="h-11 sm:h-9 text-red-700 hover:text-red-800 hover:bg-red-50" onClick={() => onCancel(code)}>
                         Cancel code
                     </Button>
                 </div>
@@ -167,13 +168,8 @@ export default function FreeListingCodesCard() {
 
     return (
         <Card>
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                    <Tag className="w-5 h-5" />
-                    Free Listing Codes
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
+            <TabHeader icon={Tag} title="Free Listing Codes" />
+            <CardContent className="p-4 sm:p-5 space-y-6">
                 <p className="text-sm text-slate-600">
                     Send someone a code for one free listing. They enter it when they publish their sale, and it goes
                     to approval like any other listing. Each code works once. If you reject the listing, the code can
@@ -199,7 +195,7 @@ export default function FreeListingCodesCard() {
                         <label htmlFor="code-expires" className="block text-sm font-medium text-slate-700 mb-1.5">Last day to use it</label>
                         <Input id="code-expires" type="date" value={form.expiresOn} onChange={setField('expiresOn')} min={format(new Date(), 'yyyy-MM-dd')} required />
                     </div>
-                    <Button type="submit" disabled={createMutation.isPending} className="bg-navy hover:bg-navy-dark gap-2">
+                    <Button type="submit" disabled={createMutation.isPending} className="h-11 w-full sm:w-auto bg-navy hover:bg-navy-dark gap-2">
                         {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                         {form.email.trim() ? 'Create & Email Code' : 'Create Code'}
                     </Button>
@@ -207,7 +203,7 @@ export default function FreeListingCodesCard() {
 
                 {created && (
                     <div className="p-4 rounded-xl border border-green-200 bg-green-50 space-y-2">
-                        <p className="text-sm text-green-700 font-medium">New code</p>
+                        <p className="text-sm text-green-800 font-medium">New code</p>
                         <p className="font-mono text-2xl font-bold text-navy tracking-wider break-all">{created.code}</p>
                         <p className="text-sm text-slate-600">
                             {created.emailed
@@ -222,7 +218,7 @@ export default function FreeListingCodesCard() {
                 <div className="space-y-3">
                     <p className="font-medium text-navy">Codes sent</p>
                     {isLoading && <Loader2 className="w-5 h-5 animate-spin text-slate-400" />}
-                    {!isLoading && codes.length === 0 && <p className="text-sm text-slate-500">No codes yet.</p>}
+                    {!isLoading && codes.length === 0 && <p className="text-sm text-slate-600">No codes yet.</p>}
                     {codes.map((code) => (
                         <CodeRow key={code.id} code={code} onCancel={setCodeToCancel} />
                     ))}
@@ -245,7 +241,7 @@ export default function FreeListingCodesCard() {
                                 cancelMutation.mutate(codeToCancel.code ?? codeToCancel.id);
                             }}
                             disabled={cancelMutation.isPending}
-                            className="bg-red-500 hover:bg-red-600"
+                            className="bg-red-600 hover:bg-red-700"
                         >
                             {cancelMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                             Cancel code

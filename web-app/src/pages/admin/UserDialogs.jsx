@@ -15,8 +15,8 @@ import { AU_DATE, AU_DATE_TIME } from '@/lib/format';
 function Field({ label, children }) {
     return (
         <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{label}</p>
-            <p className="text-base text-slate-900">{children}</p>
+            <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">{label}</p>
+            <p className="text-base text-slate-900 break-words">{children}</p>
         </div>
     );
 }
@@ -74,8 +74,8 @@ export function ChangeRoleDialog({ user, isSelf, onClose, onChangeRole, pending 
                         Change role for <strong>{name}</strong>
                     </p>
                     <div className="flex items-center gap-2">
-                        <p className="text-sm text-slate-500">Current role:</p>
-                        <Badge className={isAdmin ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-700'}>
+                        <p className="text-sm text-slate-600">Current role:</p>
+                        <Badge variant="outline" className={`border-transparent ${isAdmin ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-700'}`}>
                             {user?.role || 'user'}
                         </Badge>
                     </div>
@@ -87,7 +87,7 @@ export function ChangeRoleDialog({ user, isSelf, onClose, onChangeRole, pending 
                             <Button
                                 onClick={() => onChangeRole('user')}
                                 disabled={pending || isSelf}
-                                className="flex-1 bg-slate-500 hover:bg-slate-600"
+                                className="flex-1 bg-slate-600 hover:bg-slate-700 text-white"
                             >
                                 {pending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
                                 Remove Admin
@@ -96,7 +96,7 @@ export function ChangeRoleDialog({ user, isSelf, onClose, onChangeRole, pending 
                             <Button
                                 onClick={() => onChangeRole('admin')}
                                 disabled={pending}
-                                className="flex-1 bg-purple-500 hover:bg-purple-600"
+                                className="flex-1 bg-purple-700 hover:bg-purple-800 text-white"
                             >
                                 {pending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
                                 Make Admin

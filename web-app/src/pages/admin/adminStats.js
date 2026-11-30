@@ -1,7 +1,7 @@
 // Pure data helpers for the admin dashboard. No React or Firebase, so they are unit tested directly.
 // Totals and charts come from Firestore aggregation queries (firebase.entities.AdminStats); these
 // helpers only shape the page of records currently loaded.
-import { parseISO, isBefore, isAfter, startOfDay, format, addDays } from 'date-fns';
+import { parseISO, isBefore, isAfter, startOfDay, startOfMonth, format, addDays } from 'date-fns';
 
 // Firestore Timestamp, Date or ISO string -> Date (null if none of those).
 export function toDate(value) {
@@ -42,6 +42,8 @@ const DATE_FILTER_DAYS = { week: 7, month: 30 };
 // Start of the "Date Paid" filter window, or null for all dates.
 export function paymentsSince(dateFilter, now = new Date()) {
     if (dateFilter === 'today') return startOfDay(now);
+    // The calendar month so far, the same window as the dashboard's Monthly Revenue.
+    if (dateFilter === 'thisMonth') return startOfMonth(now);
     if (!DATE_FILTER_DAYS[dateFilter]) return null;
     const since = new Date(now);
     since.setDate(since.getDate() - DATE_FILTER_DAYS[dateFilter]);

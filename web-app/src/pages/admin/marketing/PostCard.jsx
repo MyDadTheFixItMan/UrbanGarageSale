@@ -104,7 +104,7 @@ export default function PostCard({ post, status }) {
                             <Field label="Target area">{post.target_area}</Field>
                             <Field label="Expected outcome (AI estimate)">{post.expected_outcome}</Field>
                             <Field label="Link">
-                                {post.link_url ? <a href={post.link_url} target="_blank" rel="noreferrer" className="text-navy underline break-all inline-flex items-center gap-1">{post.link_path} <ExternalLink className="w-3 h-3" /></a> : '–'}
+                                {post.link_url ? <a href={post.link_url} target="_blank" rel="noopener noreferrer" className="text-navy underline break-all inline-flex items-center gap-1">{post.link_path} <ExternalLink className="w-3 h-3" /></a> : '–'}
                             </Field>
                             <Field label="Campaign">{post.campaign}</Field>
                         </dl>
@@ -112,7 +112,7 @@ export default function PostCard({ post, status }) {
                         {post.revision_note && <Field label="Changed in this version">{post.revision_note}</Field>}
                         {post.last_decision?.notes && post.status !== 'pending_approval' && <Field label="Your note">{post.last_decision.notes}</Field>}
                         {post.publish_error && <p className="text-sm text-red-700">{post.publish_error}</p>}
-                        {post.published?.url && <a href={post.published.url} target="_blank" rel="noreferrer" className="text-sm text-navy underline">View the published post</a>}
+                        {post.published?.url && <a href={post.published.url} target="_blank" rel="noopener noreferrer" className="text-sm text-navy underline">View the published post</a>}
                         {post.stats && (
                             <p className="text-sm text-slate-700">Engagement (from {PLATFORM_LABEL[post.platform]}): {Object.entries(post.stats).map(([k, v]) => `${k} ${v ?? '–'}`).join(' · ')}</p>
                         )}

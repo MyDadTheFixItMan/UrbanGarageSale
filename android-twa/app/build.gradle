@@ -50,11 +50,11 @@ def twaManifest = [
     orientation: 'portrait',
 ]
 
-// Release signing. The upload key and its passwords live outside this repo, in
-// <home>/.android-keys/urbangaragesales-upload.properties (storeFile, keyAlias,
-// storePassword, keyPassword). Override the location with -PuploadKeyProperties=<path>.
-def uploadKeyFile = file(project.findProperty('uploadKeyProperties') ?:
-        "${System.getProperty('user.home')}/.android-keys/urbangaragesales-upload.properties")
+// Release signing uses the same upload key as the Urban Pay app: C:/Keys/urbangaragesale-upload.jks.
+// Its passwords are in ../android/key.properties (git-ignored; storeFile, keyAlias, storePassword,
+// keyPassword). When building from another folder (e.g. a git worktree, which has no copy of that
+// file), pass -PuploadKeyProperties=<full path to android/key.properties>.
+def uploadKeyFile = file(project.findProperty('uploadKeyProperties') ?: "${rootDir}/../android/key.properties")
 def uploadKey = new Properties()
 if (uploadKeyFile.exists()) {
     uploadKeyFile.withInputStream { uploadKey.load(it) }

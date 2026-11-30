@@ -17,7 +17,7 @@
   "maskableIconUrl": "https://www.urbangaragesales.com.au/icon-maskable-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
-    "path": "C:/Users/servi/.android-keys/urbangaragesales-upload.jks",
+    "path": "C:/Keys/urbangaragesale-upload.jks",
     "alias": "upload"
   },
   "appVersionName": "1.0.0",

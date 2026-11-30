@@ -13,12 +13,12 @@ Plugin 9.3.3 so it builds with Android Studio's bundled Java.
 
 ## Signing key
 
-The upload key is **not** in this repo:
+This app uses the same upload key as the Urban Pay app. Neither is in this repo:
 
-- `%USERPROFILE%\.android-keys\urbangaragesales-upload.jks`
-- `%USERPROFILE%\.android-keys\urbangaragesales-upload.properties` (passwords)
+- `C:\Keys\urbangaragesale-upload.jks` (alias `upload`, SHA-256 `D7:1C:4B:07…4F:51:61`, valid to 2054)
+- `android\key.properties` (git-ignored; the passwords). The build reads it automatically.
 
-Keep a backup of both somewhere safe (e.g. a password manager). With Play App Signing turned on,
+Keep a backup of the .jks file and its password somewhere safe (e.g. a password manager). With Play App Signing turned on,
 a lost upload key can be reset through Play Console support, but it takes days.
 
 ## Website link (assetlinks.json)
@@ -26,7 +26,7 @@ a lost upload key can be reset through Play Console support, but it takes days.
 [web-app/public/.well-known/assetlinks.json](../web-app/public/.well-known/assetlinks.json) proves the
 site and the app belong together; without it the app shows a browser address bar. It must list:
 
-1. the upload key fingerprint (already there), and
+1. the upload key fingerprint (already there, `D7:1C:4B:07…`), and
 2. the **Play app signing key** fingerprint from Play Console → *Test and release → App integrity*
    (add it once the app is created in Play Console, then deploy the website).
 
@@ -40,5 +40,8 @@ site and the app belong together; without it the app shows a browser address bar
    $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
    .\gradlew.bat bundleRelease
    ```
+
+   From a git worktree (no `android\key.properties` there), add
+   `"-PuploadKeyProperties=C:\Users\servi\OneDrive\Documents\UrbanGarageSale\android\key.properties"`.
 
 3. Upload `app\build\outputs\bundle\release\app-release.aab` in Play Console.

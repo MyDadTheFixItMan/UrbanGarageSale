@@ -55,7 +55,7 @@ test('tracked links carry the post id for attribution', () => {
     const url = new URL(posts.trackedLink('https://urbangaragesales.com.au', '/garage-sales/vic/geelong', { platform: 'facebook', campaign: 'Geelong Sellers!', postId: 'abc123' }));
     assert.equal(url.pathname, '/garage-sales/vic/geelong');
     assert.equal(url.searchParams.get('utm_source'), 'facebook');
-    assert.equal(url.searchParams.get('utm_medium'), 'social');
+    assert.equal(url.searchParams.get('utm_medium'), 'organic');
     assert.equal(url.searchParams.get('utm_campaign'), 'geelong-sellers');
     assert.equal(url.searchParams.get('utm_content'), 'abc123');
 });

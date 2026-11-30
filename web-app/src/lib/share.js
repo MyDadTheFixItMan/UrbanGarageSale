@@ -4,8 +4,10 @@
 import { saleDatesLabel, formatTimeAU } from '@/lib/format';
 import { SALE_TYPE_LABELS } from '@/lib/listings';
 
-// How a link was shared. It goes in the link's utm_source (with utm_medium=share), so visits from
-// shared links show up in analytics, split by how they were shared.
+// How a link was shared. It goes in the link's utm_source, so visits and sign-ups from shared links
+// show up in the marketing figures, split by how they were shared. The tags follow the marketing
+// brief's convention (docs/AI_MARKETING.md, "Link tracking"): utm_medium is "referral" for links
+// people share, and "poster" for the QR codes on printed signs and the Instagram flyer.
 export const SHARE_CHANNELS = Object.freeze({
     SHARE_SHEET: 'share_sheet',
     COPY_LINK: 'copy_link',
@@ -15,7 +17,12 @@ export const SHARE_CHANNELS = Object.freeze({
     POST_TEXT: 'post_text',
     // The QR code on the Instagram flyer.
     FLYER: 'flyer',
+    // The QR code on the printed sign (utils/printGarageSaleSign.js).
+    POSTER: 'poster',
 });
+
+/** @type {string[]} */
+const QR_CHANNELS = [SHARE_CHANNELS.FLYER, SHARE_CHANNELS.POSTER];
 
 /**
  * The listing's page, tagged with how it was shared.
@@ -27,8 +34,10 @@ export function listingShareUrl(origin, listingId, channel) {
     const url = new URL('/ListingDetails', origin);
     url.searchParams.set('id', listingId);
     if (channel) {
+        const qr = QR_CHANNELS.includes(channel);
         url.searchParams.set('utm_source', channel);
-        url.searchParams.set('utm_medium', 'share');
+        url.searchParams.set('utm_medium', qr ? 'poster' : 'referral');
+        url.searchParams.set('utm_campaign', qr ? 'seller-qr' : 'listing-share');
     }
     return url.toString();
 }

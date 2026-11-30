@@ -2,8 +2,7 @@
 // admins (2FA session) can read them, and every change, approvals included, goes through a Cloud
 // Function (web-app/functions/lib/marketing/service.js).
 import { collection, doc, getDoc, getDocs, limit, orderBy, query } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '@/api/firebase/app';
+import { db, getFunctionsInstance } from '@/api/firebase/app';
 import { toAppError } from '@/lib/appError';
 
 const hq = () => doc(db, 'marketing', 'hq');
@@ -11,6 +10,7 @@ const records = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
 async function call(name, data, options) {
     try {
+        const [{ httpsCallable }, functions] = await Promise.all([import('firebase/functions'), getFunctionsInstance()]);
         return (await httpsCallable(functions, name, options)(data)).data;
     } catch (error) {
         throw toAppError(error, 'That request failed. Please try again.');

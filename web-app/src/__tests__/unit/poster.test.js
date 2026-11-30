@@ -31,7 +31,7 @@ describe('printAfterDialogCloses', () => {
 describe('poster QR code', () => {
   it('opens the listing page itself', () => {
     expect(posterListingUrl('https://www.urbangaragesales.com.au', 'abc123'))
-      .toBe('https://www.urbangaragesales.com.au/ListingDetails?id=abc123');
+      .toBe('https://www.urbangaragesales.com.au/ListingDetails?id=abc123&utm_source=poster&utm_medium=poster&utm_campaign=seller-qr');
   });
 });
 

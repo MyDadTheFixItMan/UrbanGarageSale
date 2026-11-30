@@ -27,7 +27,7 @@ const listing = {
   start_time: '08:00',
   end_time: '14:00',
 };
-const linkFor = (channel) => `http://localhost/ListingDetails?id=sale-1&utm_source=${channel}&utm_medium=share`;
+const linkFor = (channel) => `http://localhost/ListingDetails?id=sale-1&utm_source=${channel}&utm_medium=referral&utm_campaign=listing-share`;
 const flyerFile = new File(['jpg'], 'moving-sale-brunswick.jpg', { type: 'image/jpeg' });
 
 const setNavigator = (key, value) => Object.defineProperty(navigator, key, { value, configurable: true, writable: true });

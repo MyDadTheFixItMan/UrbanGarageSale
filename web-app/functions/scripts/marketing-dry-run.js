@@ -26,6 +26,8 @@ function fakeData() {
             for (let j = 0; j < listingsEach; j++) listings.push({ id: `${suburb}-l${i}-${j}`, user_id: `${suburb}-${i}`, status: j === 0 ? 'active' : 'completed', created: daysAgo(j * 12 + i), suburb, state, postcode: '3000', sale_type: 'garage_sale', end_date: '2099-01-01' });
         }
     };
+    add('Brunswick', 'VIC', 30, 3, 2);
+    add('Coburg', 'VIC', 8, 1, 1);
     add('Geelong', 'VIC', 40, 1, 1);
     add('Ocean Grove', 'VIC', 12, 4, 2);
     add('Ballarat', 'VIC', 2, 0, 0);
@@ -49,7 +51,8 @@ function fakeData() {
         budgetUsd: 5,
         spentThisMonthUsd: 0,
         loadData: async () => fakeData(),
-        loadMemory: async () => ({}),
+        // Example settings: three inner-north Melbourne suburbs, as in the launch brief.
+        loadMemory: async () => ({ settings: { targetSuburbs: ['Brunswick, VIC', 'Coburg, VIC', 'Northcote, VIC'], platforms: ['facebook', 'instagram'], adBudgetTotalAud: 2000, adWeeklyCapAud: 150 } }),
         ask: makeAsk(() => client, model),
         store: {
             newPostId: () => `dryrun${++n}`,
@@ -59,7 +62,7 @@ function fakeData() {
             saveRun: async () => {},
         },
     });
-    console.log(JSON.stringify({ steps: run.steps, costUsd: run.costUsd, headline: run.headline, objectives: run.objectives, priorities: run.priorities, report: run.report, specialists: run.specialists, competitorNotes: run.competitorNotes, videoConcepts: run.videoConcepts, posts: saved.posts, rejectedDrafts: run.rejectedDrafts }, null, 2));
+    console.log(JSON.stringify({ launch: run.launch, postPlan: run.postPlan, drafts: run.drafts, steps: run.steps, costUsd: run.costUsd, headline: run.headline, objectives: run.objectives, priorities: run.priorities, report: run.report, specialists: run.specialists, competitorNotes: run.competitorNotes, videoConcepts: run.videoConcepts, posts: saved.posts, rejectedDrafts: run.rejectedDrafts }, null, 2));
 })().catch((error) => {
     console.error(error);
     process.exit(1);

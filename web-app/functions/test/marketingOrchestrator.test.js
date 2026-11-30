@@ -79,7 +79,7 @@ test('weekly cycle: four specialists report before the Director, who sees their 
     const order = calls.map((c) => c.agentId);
     assert.deepEqual(order.slice(0, 4).sort(), ['acquisition', 'analytics', 'onboarding', 'regional']);
     assert.equal(order[4], 'director');
-    assert.match(calls[4].task, /Data Analytics and Business Intelligence Specialist/);
+    assert.match(calls[4].task, /Data Analytics & BI Specialist/);
     assert.match(calls[4].task, /users.total = 3/);
 });
 
@@ -109,7 +109,7 @@ test('bad drafts are dropped, not saved', async () => {
 });
 
 test('no new drafts while the approval queue is full', async () => {
-    const waiting = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, status: 'pending_approval' }));
+    const waiting = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, status: 'pending_approval' }));
     const { deps, calls, saved } = harness({ answers: happy, memory: { posts: waiting } });
     await runCycle('daily', deps);
     assert.deepEqual(calls.map((c) => c.agentId), ['director']);

@@ -9,6 +9,7 @@
 //               start_date, end_date, sale_type }
 //   payments: { amount (AUD), status, created (Date|null) }
 //   signups:  { id (user id), source, medium, campaign, created (Date|null) }  (first-touch UTM tags)
+//   favourites: { user_id, created (Date|null) }  (savedListings: a buyer saving a sale)
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -69,17 +70,99 @@ function dailySeries(records, now, days) {
     return series;
 }
 
+
+// ---------- Weekends ----------
+// Saturday of the weekend `offset` weekends from the one on or after `day` (YYYY-MM-DD).
+function weekendSaturday(day, offset = 0) {
+    const d = new Date(`${day}T00:00:00Z`);
+    const toSaturday = (6 - d.getUTCDay() + 7) % 7;
+    d.setUTCDate(d.getUTCDate() + toSaturday + offset * 7);
+    return d.toISOString().slice(0, 10);
+}
+const plusDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+
+// A sale is on a weekend if it runs on its Saturday or Sunday.
+const onWeekend = (l, saturday) => typeof l.start_date === 'string' && typeof l.end_date === 'string' &&
+    l.start_date <= plusDays(saturday, 1) && l.end_date >= saturday;
+
+// Per town: approved sales on the coming weekend, and on each of the last 4 weekends (their
+// average is the "typical weekend" the brief's expansion threshold uses).
+function weekendTable(listings, today) {
+    const next = weekendSaturday(today, 0);
+    const past = [1, 2, 3, 4].map((n) => weekendSaturday(today, -n));
+    const towns = new Map();
+    for (const l of listings) {
+        if (!['active', 'completed'].includes(l.status)) continue;
+        const key = townKey(l);
+        if (!key) continue;
+        if (!towns.has(key)) towns.set(key, { town: townLabel(key), nextWeekend: 0, last4: [0, 0, 0, 0] });
+        const t = towns.get(key);
+        if (l.status === 'active' && onWeekend(l, next)) t.nextWeekend += 1;
+        past.forEach((sat, i) => { if (onWeekend(l, sat)) t.last4[i] += 1; });
+    }
+    return {
+        nextWeekend: next,
+        towns: [...towns.values()].map((t) => ({ ...t, typical: Math.round((t.last4.reduce((a, b) => a + b, 0) / 4) * 10) / 10 })),
+    };
+}
+
+// ---------- Retention ----------
+const COHORT_WEEKS = [1, 2, 4, 8, 12];
+
+// Users grouped by the week they signed up (Monday, Melbourne), with the share who did something
+// (saved a sale or listed one) in their 1st, 2nd, 4th, 8th and 12th week. Weeks not over yet are
+// null. Visits and directions aren't recorded, so this undercounts people who only browse.
+function cohorts(users, events, now, weeks = 12) {
+    const byUser = new Map();
+    for (const e of events) {
+        if (!(e.created instanceof Date)) continue;
+        if (!byUser.has(e.user_id)) byUser.set(e.user_id, []);
+        byUser.get(e.user_id).push(e.created.getTime());
+    }
+    const monday = (date) => {
+        const d = new Date(`${melbourneDay(date)}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+        return d.toISOString().slice(0, 10);
+    };
+    const oldest = monday(new Date(now.getTime() - weeks * 7 * DAY_MS));
+    const groups = new Map();
+    for (const u of users) {
+        if (!(u.created instanceof Date)) continue;
+        const week = monday(u.created);
+        if (week < oldest) continue;
+        if (!groups.has(week)) groups.set(week, []);
+        groups.get(week).push(u);
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([week, members]) => {
+        const row = { week, users: members.length };
+        for (const w of COHORT_WEEKS) {
+            const ended = members.every((u) => u.created.getTime() + w * 7 * DAY_MS <= now.getTime());
+            if (!ended) {
+                row[`week${w}`] = null;
+                continue;
+            }
+            const active = members.filter((u) => (byUser.get(u.id) || []).some((t) => {
+                const from = u.created.getTime() + (w - 1) * 7 * DAY_MS;
+                return t >= from && t < from + 7 * DAY_MS;
+            })).length;
+            row[`week${w}`] = pct(active, members.length);
+        }
+        return row;
+    });
+}
+
 /**
  * Leaves out test data: listings by the given seller ids (e.g. the seeded test listings) and those
  * sellers' own profiles.
  */
-function withoutTestData({ users, listings, payments = [], signups = [] }, excludedSellerIds = []) {
+function withoutTestData({ users, listings, payments = [], signups = [], favourites = [] }, excludedSellerIds = []) {
     const excluded = new Set(excludedSellerIds.filter(Boolean));
     return {
         users: users.filter((u) => !excluded.has(u.id)),
         listings: listings.filter((l) => !excluded.has(l.user_id)),
         payments,
         signups: signups.filter((s) => !excluded.has(s.id)),
+        favourites: favourites.filter((f) => !excluded.has(f.user_id)),
     };
 }
 
@@ -137,7 +220,7 @@ function sellerFigures(listings) {
 
 // Registrations, sellers and listings per first-touch source and campaign (UTM tags caught when a
 // person first arrived and saved with their profile). People with no tags count as "direct".
-function attribution({ users, signups }, perSeller) {
+function attribution({ users, signups }, perSeller, month) {
     const byUser = new Map(signups.map((s) => [s.id, s]));
     const rows = new Map();
     for (const u of users) {
@@ -145,9 +228,10 @@ function attribution({ users, signups }, perSeller) {
         const source = clean(s?.source) || 'direct';
         const campaign = clean(s?.campaign) || '(none)';
         const key = `${source}|${campaign}`;
-        if (!rows.has(key)) rows.set(key, { source, medium: clean(s?.medium) || null, campaign, registrations: 0, sellers: 0, listings: 0 });
+        if (!rows.has(key)) rows.set(key, { source, medium: clean(s?.medium) || null, campaign, registrations: 0, registrationsThisMonth: 0, sellers: 0, listings: 0 });
         const row = rows.get(key);
         row.registrations += 1;
+        if (u.created instanceof Date && melbourneDay(u.created).slice(0, 7) === month) row.registrationsThisMonth += 1;
         const n = perSeller.get(u.id) || 0;
         if (n > 0) {
             row.sellers += 1;
@@ -165,7 +249,7 @@ function attribution({ users, signups }, perSeller) {
  * @param {Date} now
  */
 function buildSnapshot(data, now = new Date()) {
-    const { users, listings, payments = [], signups = [] } = data;
+    const { users, listings, payments = [], signups = [], favourites = [] } = data;
     const ago = (days) => new Date(now.getTime() - days * DAY_MS);
     const today = melbourneDay(now);
 
@@ -243,11 +327,33 @@ function buildSnapshot(data, now = new Date()) {
         },
         byState: Object.values(byState).sort((a, b) => a.state.localeCompare(b.state)),
         towns: townTable({ users, listings }, now),
-        attribution: attribution({ users, signups }, sellers.perSeller),
+        attribution: attribution({ users, signups }, sellers.perSeller, today.slice(0, 7)),
+        activation: (() => {
+            const userIds = new Set(users.map((u) => u.id));
+            const buyers = new Set(favourites.filter((f) => userIds.has(f.user_id)).map((f) => f.user_id));
+            return {
+                // Seller activation: listed a sale. Buyer activation: saved a sale to favourites
+                // (directions opened isn't recorded yet).
+                sellers: sellers.sellers,
+                sellerRatePct: pct(sellers.sellers, users.length),
+                buyers: buyers.size,
+                buyerRatePct: pct(buyers.size, users.length),
+                favourites: favourites.length,
+            };
+        })(),
+        cohorts: cohorts(users, [
+            ...favourites.map((f) => ({ user_id: f.user_id, created: f.created })),
+            ...submitted.map((l) => ({ user_id: l.user_id, created: l.created })),
+        ], now),
+        weekends: weekendTable(listings, today),
+        // An estimate, not a measurement: what the average seller has paid so far.
+        revenuePerSellerAud: sellers.sellers ? Math.round((allRevenue / sellers.sellers) * 100) / 100 : null,
         // Figures this project can't measure yet, so reports say so instead of guessing.
         notMeasured: [
             'Website visits, searches, listing views and map use (no GA4 connection yet; Vercel Analytics has no API the agents can read).',
-            'Returning and active users (needs GA4 or sign-in tracking).',
+            'Waitlist sign-ups (there is no waitlist page yet).',
+            'Directions opened, posters printed and payments taken as events (GA4/Meta Pixel events are not installed yet).',
+            'Returning users who only browse: retention cohorts count saving or listing a sale only.',
             'Registration abandonment before an account is made (needs GA4).',
         ],
     };
@@ -255,6 +361,10 @@ function buildSnapshot(data, now = new Date()) {
 
 module.exports = {
     SUBMITTED_STATUSES,
+    COHORT_WEEKS,
+    weekendSaturday,
+    weekendTable,
+    cohorts,
     townKey,
     townLabel,
     growth,

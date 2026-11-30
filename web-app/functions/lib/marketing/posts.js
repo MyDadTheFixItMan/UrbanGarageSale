@@ -93,11 +93,13 @@ function slug(value) {
     return String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'general';
 }
 
-// The link that goes in the post, tagged so registrations and listings can be traced back to it.
+// The link that goes in the post, tagged so registrations and listings can be traced back to it,
+// following the brief's convention: source = platform, medium = organic (unpaid post),
+// campaign = <phase>-<theme>, content = the post (the variant).
 function trackedLink(siteUrl, path, { platform, campaign, postId }) {
     const url = new URL(path, siteUrl);
     url.searchParams.set('utm_source', platform);
-    url.searchParams.set('utm_medium', 'social');
+    url.searchParams.set('utm_medium', 'organic');
     url.searchParams.set('utm_campaign', slug(campaign));
     url.searchParams.set('utm_content', postId);
     return url.toString();

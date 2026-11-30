@@ -15,6 +15,8 @@ const posts = require('./posts');
 const report = require('./report');
 const { metaClient } = require('./meta');
 const metrics = require('./metrics');
+const launchPlan = require('./launchPlan');
+const { SPEND_SOURCES } = require('./orchestrator');
 
 const RUN_LOCK_MS = 35 * 60 * 1000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -35,6 +37,7 @@ function settingsFromEnv(env = process.env) {
         metaPageId: env.META_PAGE_ID || '',
         metaIgUserId: env.META_IG_USER_ID || '',
         metaGraphVersion: env.META_GRAPH_VERSION || undefined,
+        launchDate: /^\d{4}-\d{2}-\d{2}$/.test(env.MARKETING_LAUNCH_DATE || '') ? env.MARKETING_LAUNCH_DATE : launchPlan.LAUNCH_DATE,
     };
 }
 
@@ -107,17 +110,19 @@ function createMarketing(ctx) {
 
     // ---------- Data for the agents (no names, emails, phones or street addresses) ----------
     async function loadData() {
-        const [users, listings, payments, signups] = await Promise.all([
+        const [users, listings, payments, signups, favourites] = await Promise.all([
             db.collection('users').select('created_date', 'suburb', 'postcode', 'state').get(),
             db.collection('garageSales').select('user_id', 'created_at', 'status', 'payment_status', 'suburb', 'postcode', 'state', 'start_date', 'end_date', 'sale_type').get(),
             db.collection('payments').select('amount', 'status', 'created_at').get(),
             hq.collection('attribution').get(),
+            db.collection('savedListings').select('user_id', 'created_at').get(),
         ]);
         return {
             users: users.docs.map((d) => ({ id: d.id, created: toDate(d.get('created_date')) || d.createTime?.toDate() || null, suburb: d.get('suburb'), postcode: d.get('postcode'), state: d.get('state') })),
             listings: listings.docs.map((d) => ({ id: d.id, ...d.data(), created: toDate(d.get('created_at')) || d.createTime?.toDate() || null })),
             payments: payments.docs.map((d) => ({ amount: d.get('amount'), status: d.get('status'), created: toDate(d.get('created_at')) })),
             signups: signups.docs.map((d) => ({ id: d.id, ...d.data(), created: toDate(d.get('created_at')) })),
+            favourites: favourites.docs.map((d) => ({ user_id: d.get('user_id'), created: toDate(d.get('created_at')) || d.createTime?.toDate() || null })),
         };
     }
 
@@ -126,6 +131,7 @@ function createMarketing(ctx) {
         status: p.status,
         platform: p.platform,
         scheduled_local: p.scheduled_local,
+        scheduled_at: toDate(p.scheduled_for)?.toISOString() ?? null,
         campaign: p.campaign,
         audience: p.audience,
         target_area: p.target_area,
@@ -173,7 +179,8 @@ function createMarketing(ctx) {
             lastPriorities: recentRuns.docs[0]?.get('priorities')?.map((r) => r.title) || [],
             previousSnapshot: prev ? { day: prev.day, users: prev.users?.total, sellers: prev.sellers?.total, listingsSubmitted: prev.listings?.submitted, live: prev.listings?.live } : null,
             socialAudience: s.audience || null,
-            advertisingSpendAud: s.advertising?.month === monthKey(new Date()) ? s.advertising.aud : null,
+            settings: s.settings || {},
+            adSpend: s.adSpend?.month === monthKey(new Date()) ? s.adSpend : null,
         };
     }
 
@@ -250,6 +257,7 @@ function createMarketing(ctx) {
                 siteUrl: ctx.appUrl,
                 model: settings.model,
                 excludedSellerIds: settings.excludedSellerIds,
+                launchDate: settings.launchDate,
                 budgetUsd: settings.budgetUsd,
                 spentThisMonthUsd: spent,
                 loadData,
@@ -422,11 +430,54 @@ function createMarketing(ctx) {
     }
 
     // ---------- Settings the owner enters ----------
+    // The launch brief's blanks (target suburbs, advertising budget and weekly cap, platforms the
+    // team drafts for) and this month's advertising spend per channel. Any of them may be sent.
     async function saveSettings(uid, data) {
-        const aud = Number(data?.advertisingSpendAud);
-        if (!Number.isFinite(aud) || aud < 0 || aud > 1000000) return { error: 'invalid-argument', message: 'Enter the amount in dollars' };
-        await hq.set({ advertising: { month: monthKey(new Date()), aud: Math.round(aud * 100) / 100, by_uid: uid, at: FieldValue.serverTimestamp() } }, { merge: true });
-        await log('settings', uid, { advertisingSpendAud: aud });
+        const update = {};
+        const money = (value) => {
+            if (value === null || value === '') return null;
+            const n = Number(value);
+            return Number.isFinite(n) && n >= 0 && n <= 1000000 ? Math.round(n * 100) / 100 : undefined;
+        };
+        if (data?.targetSuburbs !== undefined) {
+            const list = Array.isArray(data.targetSuburbs) ? data.targetSuburbs : [];
+            const suburbs = [...new Set(list.map(launchPlan.normaliseSuburb))];
+            if (list.length > 10 || suburbs.includes(null)) return { error: 'invalid-argument', message: 'Enter up to 10 suburbs as "Suburb, STATE", e.g. "Brunswick, VIC"' };
+            update['settings.targetSuburbs'] = suburbs;
+        }
+        for (const field of ['adBudgetTotalAud', 'adWeeklyCapAud']) {
+            if (data?.[field] === undefined) continue;
+            const value = money(data[field]);
+            if (value === undefined) return { error: 'invalid-argument', message: 'Enter amounts in dollars' };
+            update[`settings.${field}`] = value;
+        }
+        if (data?.platforms !== undefined) {
+            const list = Array.isArray(data.platforms) ? data.platforms : [];
+            if (!list.length || list.some((pl) => !posts.PLATFORMS.includes(pl))) return { error: 'invalid-argument', message: 'Choose at least one platform' };
+            update['settings.platforms'] = [...new Set(list)];
+        }
+        if (data?.adSpendBySource !== undefined) {
+            const bySource = {};
+            for (const src of SPEND_SOURCES) {
+                const value = money(data.adSpendBySource?.[src] ?? null);
+                if (value === undefined) return { error: 'invalid-argument', message: 'Enter amounts in dollars' };
+                if (value) bySource[src] = value;
+            }
+            update.adSpend = { month: monthKey(new Date()), bySource, by_uid: uid, at: FieldValue.serverTimestamp() };
+        }
+        if (!Object.keys(update).length) return { error: 'invalid-argument', message: 'Nothing to save' };
+        // Dotted keys update one setting without wiping the others.
+        const state = await hq.get();
+        if (state.exists) await hq.update(update);
+        else await hq.set(Object.entries(update).reduce((doc, [key, value]) => {
+            const [top, sub] = key.split('.');
+            if (sub) doc[top] = { ...(doc[top] || {}), [sub]: value };
+            else doc[top] = value;
+            return doc;
+        }, {}));
+        const logged = { ...update };
+        if (logged.adSpend) logged.adSpend = logged.adSpend.bySource;
+        await log('settings', uid, logged);
         return { ok: true };
     }
 
@@ -442,6 +493,7 @@ function createMarketing(ctx) {
             facebookConnected: client.connected.facebook,
             instagramConnected: client.connected.instagram,
             excludedSellers: settings.excludedSellerIds.length,
+            launchDate: settings.launchDate,
         };
     }
 

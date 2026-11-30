@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { listingShareUrl, SHARE_CHANNELS } from '@/lib/share';
 import { escapeHtml, htmlSafeListing } from '@/lib/escape';
 import { POSTER_CSS } from './posterStyles';
 
@@ -196,9 +197,10 @@ export function buildPosterHtml(listing, { logoUrl, qrCodeDataUrl, fontsUrl = '/
  * Laid out at A4, 2480x3508px @ 300 DPI, with the logo, sale details and QR code
  * Opens in a separate print window to avoid affecting the main page
  */
-// The address the poster's QR code opens: the listing's own page.
+// The address the poster's QR code opens: the listing's own page, tagged so the people every
+// seller's street sign brings in are counted (utm_source=poster&utm_medium=poster&utm_campaign=seller-qr).
 export function posterListingUrl(baseUrl, listingId) {
-  return `${baseUrl}/ListingDetails?id=${encodeURIComponent(listingId)}`;
+  return listingShareUrl(baseUrl, listingId, SHARE_CHANNELS.POSTER);
 }
 
 export async function printListingPoster(listing, size = 'A4') {

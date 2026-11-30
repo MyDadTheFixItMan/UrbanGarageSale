@@ -7,6 +7,16 @@ media posts for the owner to approve. It lives in the admin dashboard's **Market
 post (wording, hashtags, link, time, platform and the image's own bytes). Everything else (reports,
 research, plans, drafts) runs on its own.
 
+## The launch brief
+
+The team works to the owner's launch brief (`docs/MARKETING_BRIEF.md`): launch on 1 February 2027,
+phases before and after it, sellers before buyers until each target suburb has 15 live sales on a
+typical weekend, and the brief's link-tracking convention. Set the brief's blanks (target suburbs,
+advertising budget and weekly cap, platforms) under **Settings & log**; the **Launch** tab shows the
+phase, the target suburbs against 15, activation, retention cohorts and cost per user; the
+**Drafts** tab holds the material the team writes for you to use by hand (Facebook group posts,
+flyers, outreach scripts, emails, ad campaigns, page copy, Google Veo video prompts).
+
 ## The team
 
 | Agent | What it does | Runs |
@@ -27,12 +37,12 @@ and recommendation as **measured** or **AI estimate**, and the dashboard shows t
 
 | Cycle | When | What |
 |---|---|---|
-| Daily | 6:00am | measure, Director, up to 2 new posts, revise posts sent back; emails the owner only if posts are waiting |
-| Weekly | Monday 7:00am | plus the four specialists, a 7-day social calendar (up to 7 posts), video ideas, weekly report email |
+| Daily | 6:00am | measure, Director, tops up the social calendar to the phase's pace (up to 3 posts), revises posts sent back; emails the owner only if posts are waiting |
+| Weekly | Monday 7:00am | plus the four specialists with their drafts, the social calendar (up to 10 posts; from 14 December it covers the whole holiday lull), video ads with Veo prompts, the Monday report |
 | Monthly | 1st, 8:00am | plus competitor research, monthly report with objectives for next month |
 | Publisher | every 15 minutes | posts approved posts whose time has come (only with publishing switched on) |
 
-No new drafts are made while 10 posts are already waiting, so the queue never piles up.
+No new drafts are made while 12 posts are already waiting, so the queue never piles up.
 
 ## How it fits together
 

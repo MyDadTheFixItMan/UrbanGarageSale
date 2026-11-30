@@ -81,7 +81,19 @@ function createDb() {
             set: async (data, opts) => { docs.set(path, opts?.merge ? mergeInto(docs.get(path) || {}, data) : resolve(data)); },
             update: async (data) => {
                 if (!docs.has(path)) throw new Error(`no document ${path}`);
-                docs.set(path, mergeInto(docs.get(path), data));
+                // Like Firestore, "a.b" in update() sets field b inside map a, leaving a's other fields.
+                let doc = docs.get(path);
+                for (const [key, value] of Object.entries(data)) {
+                    const parts = key.split('.');
+                    if (parts.length === 1) {
+                        doc = mergeInto(doc, { [key]: value });
+                        continue;
+                    }
+                    const nested = { ...(doc[parts[0]] || {}) };
+                    nested[parts[1]] = resolve(value);
+                    doc = { ...doc, [parts[0]]: nested };
+                }
+                docs.set(path, doc);
             },
             create: async (data) => {
                 if (docs.has(path)) throw Object.assign(new Error('exists'), { code: 6 });

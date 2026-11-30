@@ -1,15 +1,16 @@
 // Pure helpers for the Marketing tab: labels, groupings and the figures shown. No React or
 // Firebase, so they are unit tested directly (src/__tests__/marketingView.test.js).
 
+// The team, with the launch brief's roles each one holds.
 export const AGENTS = [
-    { id: 'director', name: 'AI Marketing Director', job: 'Sets objectives and priorities, settles disagreements, writes your reports.', cadence: 'Every cycle' },
-    { id: 'analytics', name: 'Data Analytics & BI', job: 'Measures users, sellers, listings, towns and campaign results from the database.', cadence: 'Measures daily; analysis weekly and monthly' },
-    { id: 'social', name: 'Social Media Specialist', job: 'Plans posts: platform, time, audience, town; suggests video ideas.', cadence: 'Every cycle' },
-    { id: 'creative', name: 'Creative & Content', job: 'Writes the finished posts and their branded images; revises posts you send back.', cadence: 'Every cycle' },
-    { id: 'acquisition', name: 'User Acquisition', job: 'Grows registrations, with separate plans for buyers and sellers.', cadence: 'Weekly and monthly' },
-    { id: 'regional', name: 'Regional Growth', job: 'Ranks towns by growth potential and plans for the ones that need attention.', cadence: 'Ranks daily; plans weekly and monthly' },
-    { id: 'onboarding', name: 'Seller Onboarding', job: 'Finds what stops people listing and local partners who can bring sellers.', cadence: 'Weekly and monthly' },
-    { id: 'competitor', name: 'Competitor & Market Research', job: 'Researches the Australian second-hand market on the web.', cadence: 'Monthly' },
+    { id: 'director', name: 'AI Marketing Director', brief: 'Coordinator', job: 'Runs the launch timeline, sets objectives and priorities, settles disagreements, keeps the approval queue moving, writes your Monday report.', cadence: 'Every cycle' },
+    { id: 'analytics', name: 'Data Analytics & BI', brief: 'Analytics, Web & SEO', job: 'Measures sign-ups, sellers, live sales per suburb per weekend, activation, retention and cost per user; drafts page titles, suburb page copy, waitlist and Google Business Profile copy.', cadence: 'Measures daily; analysis weekly and monthly' },
+    { id: 'social', name: 'Social Media', brief: 'Content & Social', job: 'Plans posts to the phase (3-4 a week now, daily countdown in late January) and writes Google Veo video scripts and prompts.', cadence: 'Every cycle' },
+    { id: 'creative', name: 'Creative & Content', brief: 'Content & Social', job: 'Writes the finished posts and their branded images; revises posts you send back.', cadence: 'Every cycle' },
+    { id: 'onboarding', name: 'Seller Onboarding', brief: 'Seller Recruitment', job: 'Outreach plan per suburb, Facebook group post drafts for you to post, noticeboard flyers, outreach scripts, the "list free at launch" offer.', cadence: 'Weekly and monthly' },
+    { id: 'acquisition', name: 'User Acquisition', brief: 'Ads, Email & Retention', job: 'Drafts ad campaigns for your approval (never spends) and the emails each phase needs; flags channels whose cost per user is above their value.', cadence: 'Weekly and monthly' },
+    { id: 'regional', name: 'Regional Growth', brief: 'Go deep, not wide', job: 'Tracks each target suburb against 15 live sales a weekend; says when and where to expand.', cadence: 'Weekly and monthly' },
+    { id: 'competitor', name: 'Competitor & Market Research', brief: 'Research', job: 'Researches the Australian second-hand market and partners like Garage Sale Trail on the web.', cadence: 'Monthly' },
 ];
 
 export const POST_STATUS = {
@@ -78,7 +79,12 @@ export function spendSummary(state, status, now = new Date()) {
     const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne', year: 'numeric', month: '2-digit' }).format(now);
     const usd = state?.spend?.month === month ? state.spend.usd : 0;
     const budget = status?.budgetUsd ?? null;
-    return { usd, budget, pct: budget ? Math.min(100, Math.round((usd / budget) * 100)) : null, advertisingAud: state?.advertising?.month === month ? state.advertising.aud : null };
+    const adSpend = state?.adSpend?.month === month ? state.adSpend.bySource || {} : null;
+    return {
+        usd, budget, pct: budget ? Math.min(100, Math.round((usd / budget) * 100)) : null,
+        advertisingAud: adSpend ? Object.values(adSpend).reduce((a, b) => a + b, 0) : null,
+        adSpendBySource: adSpend || {},
+    };
 }
 
 // Per-post results: platform engagement (from Meta) next to what the site measured.
@@ -99,4 +105,75 @@ export function latestPriorities(runs) {
         }
     }
     return out;
+}
+
+export const DRAFT_KIND_LABEL = {
+    facebook_group_post: 'Facebook group post (you post it)',
+    outreach_script: 'Outreach script',
+    flyer_text: 'Noticeboard flyer',
+    email_draft: 'Email draft',
+    ad_campaign: 'Ad campaign (needs your approval to run)',
+    landing_page_copy: 'Page copy',
+    seo_meta: 'Page titles and descriptions',
+    business_profile_copy: 'Google Business Profile',
+    app_store_copy: 'App store listing',
+    tracking_plan: 'Tracking plan',
+    other: 'Other',
+};
+
+// Drafts and video ads from recent runs, newest first, without repeats.
+export function recentDrafts(runs, count = 6) {
+    const seen = new Set();
+    const drafts = [];
+    const videos = [];
+    for (const run of runs.slice(0, count)) {
+        for (const d of run.drafts || []) {
+            const key = `${d.kind}|${d.title}`.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            drafts.push({ ...d, at: run.at });
+        }
+        for (const v of run.videoConcepts || []) {
+            const key = `video|${v.title}`.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            videos.push({ ...v, at: run.at });
+        }
+    }
+    return { drafts, videos };
+}
+
+// The target suburbs against the expansion threshold, from the latest snapshot.
+export const EXPANSION_THRESHOLD = 15;
+export function targetSuburbRows(snapshot, settings) {
+    const towns = new Map((snapshot?.snapshot?.weekends?.towns || []).map((t) => [t.town, t]));
+    return (settings?.targetSuburbs || []).map((suburb) => {
+        const t = towns.get(suburb) || { nextWeekend: 0, typical: 0 };
+        return { suburb, nextWeekend: t.nextWeekend, typical: t.typical, ready: t.typical >= EXPANSION_THRESHOLD };
+    });
+}
+
+const csvCell = (value) => {
+    const text = String(value ?? '');
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+// The brief's links log: every tracked link the team made, as CSV.
+export function linksCsv(posts) {
+    const rows = [['created', 'scheduled', 'platform', 'campaign', 'status', 'link']];
+    for (const p of posts) {
+        if (!p.link_url) continue;
+        rows.push([toDate(p.created_at)?.toISOString() ?? '', toDate(p.scheduled_for)?.toISOString() ?? '', p.platform, p.campaign, p.status, p.link_url]);
+    }
+    rows.push(['', '', 'poster', 'seller-qr', 'every printed sign', 'https://www.urbangaragesales.com.au/ListingDetails?id=<listing>&utm_source=poster&utm_medium=poster&utm_campaign=seller-qr']);
+    rows.push(['', '', 'weekly_email', 'retention-weekly', 'every Friday email', 'https://www.urbangaragesales.com.au/?utm_source=weekly_email&utm_medium=email&utm_campaign=retention-weekly']);
+    return rows.map((r) => r.map(csvCell).join(',')).join('\n');
+}
+
+// "Phase 1: soft teasers · 63 days to launch"
+export function phaseLine(run) {
+    const launch = run?.launch;
+    if (!launch?.phase) return null;
+    const days = launch.daysToLaunch;
+    return `${launch.phase.name} · ${days > 0 ? `${days} day${days === 1 ? '' : 's'} to launch` : 'launched'}`;
 }

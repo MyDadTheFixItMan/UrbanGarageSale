@@ -5,8 +5,8 @@
 // marketingRecordSignup, which records them only for accounts made in the last day, so an
 // existing member clicking a post later isn't counted as a new registration.
 // Only the tags and the landing page are kept: no personal details.
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '@/api/firebase/app';
+// Firebase Functions is loaded only when there is something to send, so it stays off the first page load.
+import { getFunctionsInstance } from '@/api/firebase/app';
 
 const KEY = 'ugs_first_touch';
 const SENT_KEY = 'ugs_first_touch_sent';
@@ -60,6 +60,7 @@ export async function reportSignupSource(uid) {
         const raw = store.getItem(KEY);
         if (!raw || store.getItem(SENT_KEY) === uid) return;
         store.setItem(SENT_KEY, uid);
+        const [{ httpsCallable }, functions] = await Promise.all([import('firebase/functions'), getFunctionsInstance()]);
         await httpsCallable(functions, 'marketingRecordSignup')(JSON.parse(raw));
     } catch {
         // Never block or bother the person over this.

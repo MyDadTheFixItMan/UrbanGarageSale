@@ -4,7 +4,7 @@
  */
 const mockCall = jest.fn(async () => ({ data: { recorded: true } }));
 jest.mock('firebase/functions', () => ({ httpsCallable: jest.fn(() => mockCall) }));
-jest.mock('@/api/firebase/app', () => ({ functions: {} }));
+jest.mock('@/api/firebase/app', () => ({ getFunctionsInstance: async () => ({}) }));
 
 import { firstTouchFrom, captureFirstTouch, reportSignupSource } from '@/lib/signupSource';
 import { approvalNote, groupPosts, latestPriorities, overviewTiles, spendSummary } from '@/pages/admin/marketing/marketingView';
@@ -110,5 +110,43 @@ describe('reports and images', () => {
             expect(TEMPLATES[name]).toEqual(expect.objectContaining({ bg: expect.any(String), headline: expect.any(String), kicker: expect.any(String) }));
         }
         expect(templateFor({ template: 'unknown' })).toBe(TEMPLATES.weekend);
+    });
+});
+
+import { recentDrafts, targetSuburbRows, linksCsv, phaseLine } from '@/pages/admin/marketing/marketingView';
+
+describe('launch brief on the Marketing tab', () => {
+    test('target suburbs are checked against 15 live sales on a typical weekend', () => {
+        const snap = { snapshot: { weekends: { towns: [{ town: 'Brunswick, VIC', nextWeekend: 4, typical: 15 }] } } };
+        expect(targetSuburbRows(snap, { targetSuburbs: ['Brunswick, VIC', 'Coburg, VIC'] })).toEqual([
+            { suburb: 'Brunswick, VIC', nextWeekend: 4, typical: 15, ready: true },
+            { suburb: 'Coburg, VIC', nextWeekend: 0, typical: 0, ready: false },
+        ]);
+        expect(targetSuburbRows(snap, {})).toEqual([]);
+    });
+
+    test('drafts and video ads from recent runs are listed once', () => {
+        const runs = [
+            { at: 2, drafts: [{ kind: 'flyer_text', title: 'Coburg flyer', body: 'b' }], videoConcepts: [{ title: 'Seller 15s', veo_prompt: 'p' }] },
+            { at: 1, drafts: [{ kind: 'flyer_text', title: 'Coburg flyer', body: 'old' }, { kind: 'email_draft', title: 'Welcome', body: 'w' }] },
+        ];
+        const { drafts, videos } = recentDrafts(runs);
+        expect(drafts.map((d) => [d.title, d.body])).toEqual([['Coburg flyer', 'b'], ['Welcome', 'w']]);
+        expect(videos.map((v) => v.title)).toEqual(['Seller 15s']);
+    });
+
+    test('the links log lists every tracked link as CSV', () => {
+        const csv = linksCsv([{ platform: 'facebook', campaign: 'teaser-hunt', status: 'approved', link_url: 'https://x.au/?utm_source=facebook&utm_medium=organic', created_at: new Date('2026-11-30T00:00:00Z') }]);
+        const lines = csv.split('\n');
+        expect(lines[0]).toBe('created,scheduled,platform,campaign,status,link');
+        expect(lines[1]).toContain('teaser-hunt');
+        expect(csv).toContain('utm_campaign=seller-qr');
+        expect(linksCsv([{ campaign: 'a,"b"', link_url: 'u' }])).toContain('"a,""b"""');
+    });
+
+    test('the header shows the phase and the days to launch', () => {
+        expect(phaseLine({ launch: { phase: { name: 'Phase 1: soft teasers' }, daysToLaunch: 63 } })).toBe('Phase 1: soft teasers · 63 days to launch');
+        expect(phaseLine({ launch: { phase: { name: 'Phase 4: launch and grow' }, daysToLaunch: -3 } })).toBe('Phase 4: launch and grow · launched');
+        expect(phaseLine(undefined)).toBeNull();
     });
 });

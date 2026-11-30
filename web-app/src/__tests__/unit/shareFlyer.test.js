@@ -41,7 +41,7 @@ describe('wrapLines', () => {
 describe('flyerQrUrl', () => {
   it('opens the listing, tagged as coming from the flyer', () => {
     expect(flyerQrUrl('https://www.urbangaragesales.com.au', 'abc 1')).toBe(
-      'https://www.urbangaragesales.com.au/ListingDetails?id=abc+1&utm_source=flyer&utm_medium=share',
+      'https://www.urbangaragesales.com.au/ListingDetails?id=abc+1&utm_source=flyer&utm_medium=poster&utm_campaign=seller-qr',
     );
   });
 });

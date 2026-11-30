@@ -1,15 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import SimpleMarkdown from './SimpleMarkdown';
-import { marketingApi, MARKETING_KEY } from './marketingApi';
+import { LaunchSettings } from './LaunchSections';
 import { AGENTS, AUDIENCE_LABEL, campaignRows, formatWhen, latestPriorities, overviewTiles, spendSummary } from './marketingView';
 
 export function Measured() {
@@ -81,7 +76,7 @@ export function OverviewSection({ snapshot, state, status, waitingCount }) {
                 <CardContent className="space-y-2 text-sm text-slate-800">
                     <p>Posts waiting for you: <strong>{waitingCount}</strong></p>
                     <p>AI cost this month: <strong>US${spend.usd.toFixed(2)}</strong>{spend.budget ? ` of a US$${spend.budget} budget (${spend.pct}%)` : ''} <Measured /></p>
-                    <p>Advertising spend this month: <strong>{spend.advertisingAud === null ? 'not entered' : `A$${spend.advertisingAud}`}</strong> (enter it on the Team tab; cost per registration is worked out from it)</p>
+                    <p>Advertising spend this month: <strong>{spend.advertisingAud === null ? 'not entered' : `A$${spend.advertisingAud}`}</strong> (enter it under Settings & log; cost per user by channel is on the Launch tab)</p>
                     {spend.advertisingAud > 0 && s.users.new30 > 0 && <p>Cost per new registration (30 days): <strong>A${(spend.advertisingAud / s.users.new30).toFixed(2)}</strong></p>}
                     <p>Revenue: <strong>A${s.revenue.totalAud}</strong> total, A${s.revenue.last30Aud} in 30 days, {s.revenue.paidListings} paid listings <Measured /></p>
                 </CardContent>
@@ -255,14 +250,7 @@ export function ReportsSection({ runs }) {
 }
 
 // ---------- Team ----------
-export function TeamSection({ runs, audit, state }) {
-    const queryClient = useQueryClient();
-    const [aud, setAud] = useState('');
-    const save = useMutation({
-        mutationFn: () => marketingApi.saveSettings({ advertisingSpendAud: Number(aud) }),
-        onSuccess: () => { toast.success('Saved'); setAud(''); queryClient.invalidateQueries({ queryKey: [MARKETING_KEY] }); },
-        onError: (error) => toast.error(error.message),
-    });
+export function TeamSection({ runs, audit, state, posts }) {
     const lastStep = (id) => {
         for (const run of runs) {
             const step = run.steps?.find((s) => s.agent === id);
@@ -278,6 +266,7 @@ export function TeamSection({ runs, audit, state }) {
                     return (
                         <Card key={a.id}><CardContent className="p-4">
                             <p className="font-semibold text-navy">{a.name}</p>
+                            <p className="text-xs text-slate-600">Brief role: {a.brief}</p>
                             <p className="text-sm text-slate-700 mt-1">{a.job}</p>
                             <p className="text-xs text-slate-600 mt-2">{a.cadence}</p>
                             <p className="text-xs mt-1">{step ? (step.ok ? <span className="text-green-800">Last worked {formatWhen(step.at)}</span> : <span className="text-red-700">Last run failed: {step.error}</span>) : <span className="text-slate-600">Hasn't run yet</span>}</p>
@@ -285,16 +274,7 @@ export function TeamSection({ runs, audit, state }) {
                     );
                 })}
             </div>
-            <Card>
-                <CardHeader><CardTitle className="text-base">Advertising spend this month</CardTitle></CardHeader>
-                <CardContent className="space-y-2">
-                    <p className="text-sm text-slate-700">The team never spends money. If you run paid ads, enter this month's total so reports can show cost per registration and seller. Current: {state?.advertising?.aud !== undefined ? `A$${state.advertising.aud} (${state.advertising.month})` : 'none entered'}.</p>
-                    <div className="flex gap-2 max-w-sm">
-                        <Input type="number" min="0" step="1" inputMode="decimal" value={aud} onChange={(e) => setAud(e.target.value)} placeholder="A$" aria-label="Advertising spend this month in dollars" />
-                        <Button onClick={() => save.mutate()} disabled={aud === '' || save.isPending}>{save.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save</Button>
-                    </div>
-                </CardContent>
-            </Card>
+            <LaunchSettings state={state} posts={posts} />
             <Card>
                 <CardHeader><CardTitle className="text-base">Approval and publishing log</CardTitle></CardHeader>
                 <CardContent className="overflow-x-auto">

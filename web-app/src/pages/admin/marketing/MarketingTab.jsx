@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { marketingApi, MARKETING_KEY } from './marketingApi';
-import { formatWhen, groupPosts, spendSummary, toDate } from './marketingView';
+import { formatWhen, groupPosts, phaseLine, spendSummary, toDate } from './marketingView';
 import PostCard from './PostCard';
 import { OverviewSection, PlanSection, ReportsSection, TeamSection, TownsSection } from './MarketingSections';
+import { DraftsSection, LaunchSection } from './LaunchSections';
 
 const RUN_COST_HINT = { daily: 'about US$0.30', weekly: 'about US$1', monthly: 'about US$2' };
 
@@ -60,6 +61,7 @@ export default function MarketingTab() {
                         <div className="min-w-0">
                             <h2 className="text-lg font-bold text-navy">AI Marketing Department</h2>
                             <p className="text-sm text-slate-700">Eight AI specialists measure the business, plan campaigns and write posts. Nothing goes on social media until you approve it here.</p>
+                            {phaseLine(runs[0]) && <p className="text-sm font-semibold text-navy mt-1">{phaseLine(runs[0])}</p>}
                         </div>
                     </div>
                     {status && (
@@ -97,11 +99,13 @@ export default function MarketingTab() {
                     <TabsTrigger value="approvals" className="text-xs md:text-sm whitespace-nowrap gap-1">
                         Approvals {groups.waiting.length > 0 && <Badge className="bg-amber-500 text-white text-xs">{groups.waiting.length}</Badge>}
                     </TabsTrigger>
+                    <TabsTrigger value="launch" className="text-xs md:text-sm whitespace-nowrap">Launch</TabsTrigger>
+                    <TabsTrigger value="drafts" className="text-xs md:text-sm whitespace-nowrap">Drafts</TabsTrigger>
                     <TabsTrigger value="overview" className="text-xs md:text-sm whitespace-nowrap">Overview</TabsTrigger>
                     <TabsTrigger value="towns" className="text-xs md:text-sm whitespace-nowrap">Towns</TabsTrigger>
                     <TabsTrigger value="plan" className="text-xs md:text-sm whitespace-nowrap">Plan</TabsTrigger>
                     <TabsTrigger value="reports" className="text-xs md:text-sm whitespace-nowrap">Reports</TabsTrigger>
-                    <TabsTrigger value="team" className="text-xs md:text-sm whitespace-nowrap">Team & log</TabsTrigger>
+                    <TabsTrigger value="team" className="text-xs md:text-sm whitespace-nowrap">Settings & log</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="approvals" className="space-y-4">
@@ -113,11 +117,13 @@ export default function MarketingTab() {
                     {groups.done.length > 0 && <h3 className="font-semibold text-navy pt-4">Published and rejected</h3>}
                     {groups.done.slice(0, 20).map((p) => <PostCard key={`${p.id}-${p.version}`} post={p} status={status} />)}
                 </TabsContent>
+                <TabsContent value="launch"><LaunchSection run={runs[0]} snapshot={snapshot} state={state} status={status} /></TabsContent>
+                <TabsContent value="drafts"><DraftsSection runs={runs} /></TabsContent>
                 <TabsContent value="overview"><OverviewSection snapshot={snapshot} state={state} status={status} waitingCount={groups.waiting.length} /></TabsContent>
                 <TabsContent value="towns"><TownsSection snapshot={snapshot} /></TabsContent>
                 <TabsContent value="plan"><PlanSection runs={runs} /></TabsContent>
                 <TabsContent value="reports"><ReportsSection runs={runs} /></TabsContent>
-                <TabsContent value="team"><TeamSection runs={runs} audit={audit} state={state} /></TabsContent>
+                <TabsContent value="team"><TeamSection runs={runs} audit={audit} state={state} posts={posts} /></TabsContent>
             </Tabs>
         </div>
     );

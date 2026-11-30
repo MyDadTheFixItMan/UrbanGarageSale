@@ -6,6 +6,7 @@ import { createPageUrl } from '../utils';
 import { Heart, Loader2, Route } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { addressShownFrom, hasStreetAddress } from '@/lib/listings';
 import ListingCard from '@/components/listings/ListingCard';
 import { geocode } from '@/lib/geocode';
 import { directionsUrl, fullHomeAddress, orderStopsFrom, saleLocation } from '@/lib/route';
@@ -75,7 +76,7 @@ export default function SavedListings() {
     const savedIds = savedListings.map(saved => saved.garage_sale_id).filter(Boolean);
     const { data: allSales = [] } = useQuery({
         queryKey: ['savedSales', savedIds.join(',')],
-        queryFn: () => firebase.entities.GarageSale.getByIds(savedIds),
+        queryFn: () => firebase.entities.GarageSale.publicByIds(savedIds),
         enabled: !!user?.email && savedIds.length > 0,
     });
 
@@ -112,10 +113,17 @@ export default function SavedListings() {
         }
     };
 
+    // Only sales whose street address is shown yet (from 5am on their first day) can be routed to.
     const handleRouteAll = () => {
-        const validSales = savedSales.filter(s => s.latitude && s.longitude);
+        const validSales = savedSales.filter(s => hasStreetAddress(s) && s.latitude && s.longitude);
 
-        if (validSales.length === 0) return;
+        if (validSales.length === 0) {
+            toast.info('Routes open from 5am on the first day of each sale, when its full address is shown');
+            return;
+        }
+        if (validSales.length < savedSales.length) {
+            toast.info("Sales that haven't started yet are left out until 5am on their first day");
+        }
 
         if (!homeAddress) {
             toast.info('Add your home address to your profile to start routes from home');
@@ -263,10 +271,12 @@ export default function SavedListings() {
                                         <Button
                                             size="sm"
                                             onClick={() => handleGetDirections(sale)}
+                                            disabled={!hasStreetAddress(sale)}
+                                            title={hasStreetAddress(sale) ? undefined : `Full address shown from ${addressShownFrom(sale)}`}
                                             className="flex-1 bg-navy hover:bg-navy-dark gap-2"
                                         >
                                             <Route className="w-4 h-4" />
-                                            Route
+                                            {hasStreetAddress(sale) ? 'Route' : 'Route from 5am'}
                                         </Button>
                                     </div>
                                 </ListingCard>

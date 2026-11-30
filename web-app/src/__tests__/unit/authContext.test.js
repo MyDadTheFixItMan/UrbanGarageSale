@@ -17,6 +17,7 @@ jest.mock('@/api/firebaseClient', () => ({
       onAuthStateChanged: jest.fn(),
     },
   },
+  startAppCheckWhenIdle: jest.fn(),
 }));
 
 // Sign-up source tracking calls a Cloud Function; not part of these tests.

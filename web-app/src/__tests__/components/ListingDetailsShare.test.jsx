@@ -47,7 +47,7 @@ const { address, user_id, ...publicCopy } = listing;
 // tests wait for it with findAllByRole.
 const setNavigator = (key, value) => Object.defineProperty(navigator, key, { value, configurable: true, writable: true });
 const shareButtons = () => screen.queryAllByRole('button', { name: /share this listing/i });
-const printButtons = () => screen.queryAllByRole('button', { name: /print garage sale sign/i });
+const printButtons = () => screen.queryAllByRole('button', { name: /print sale poster/i });
 
 function renderPage({ found = listing, userId = null, url = '/ListingDetails?id=sale-1' } = {}) {
   firebase.auth.isAuthenticated.mockResolvedValue(Boolean(userId));

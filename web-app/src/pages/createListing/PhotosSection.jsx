@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Image, Upload, X, Loader2 } from 'lucide-react';
 import { toast } from "sonner";
 import { firebase } from '@/api/firebaseClient';
-import { compressImage, makeThumbnail } from '@/lib/imageOptimization';
+import { makeListingPhoto, makeThumbnail } from '@/lib/imageOptimization';
 import { FormSection } from './ListingSections';
 import { MIN_PHOTOS, MAX_PHOTOS, ALLOWED_PHOTO_TYPES, photoProblem } from './listingForm';
 
@@ -17,7 +17,7 @@ async function uploadPhoto(file, userId) {
 
     let upload = file;
     try {
-        const compressed = await compressImage(file);
+        const compressed = await makeListingPhoto(file);
         if (compressed.size < file.size) upload = compressed;
     } catch {
         // Upload the original if compression fails

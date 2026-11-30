@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { Trash2, Eye, Pencil, Printer, Share2 } from 'lucide-react';
+import { Trash2, Eye, Pencil, Printer, Share2, Tag } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -21,6 +21,7 @@ import { createPageUrl } from '../../utils';
 import { listingActions } from './profileListings';
 import { coverImage } from '@/lib/listings';
 import ListingPlaceholder from '@/components/listings/ListingPlaceholder';
+import PrintSaleTagsDialog from '@/components/listings/PrintSaleTagsDialog';
 import { listingPath } from '@/lib/seo/site';
 
 const statusConfig = {
@@ -96,6 +97,27 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
                     </Button>
                 )}
 
+                {actions.print && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full h-9 mb-3 text-sm font-medium"
+                        onClick={() => onPrint(listing)}
+                    >
+                        <Printer className="w-4 h-4 mr-1.5" />
+                        Print sale poster
+                    </Button>
+                )}
+
+                {actions.print && (
+                    <PrintSaleTagsDialog>
+                        <Button size="sm" variant="outline" className="w-full h-9 mb-3 text-sm font-medium">
+                            <Tag className="w-4 h-4 mr-1.5" />
+                            Print sale tags
+                        </Button>
+                    </PrintSaleTagsDialog>
+                )}
+
                 <div className="flex gap-3">
                     {actions.view && (
                         <Link to={listingPath(listing)} className="flex-1">
@@ -125,7 +147,7 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
 
                     <AlertDialog>
                         <AlertDialogTrigger asChild>
-                            <Button size="sm" variant="ghost" className="h-9 px-2 text-slate-400 hover:text-red-600 hover:bg-red-50" aria-label="Delete listing">
+                            <Button size="sm" variant="ghost" className="h-9 px-2 text-slate-400 hover:text-red-600 hover:bg-red-50" title="Delete listing" aria-label="Delete listing">
                                 <Trash2 className="w-4 h-4" />
                             </Button>
                         </AlertDialogTrigger>
@@ -144,19 +166,6 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>
-
-                    {actions.print && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-9 px-2"
-                            onClick={() => onPrint(listing)}
-                            title="Print garage sale sign"
-                            aria-label="Print garage sale sign"
-                        >
-                            <Printer className="w-4 h-4" />
-                        </Button>
-                    )}
                 </div>
             </div>
         </div>

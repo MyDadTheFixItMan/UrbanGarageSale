@@ -84,6 +84,17 @@ test('users cannot set role, 2FA or Stripe fields on their profile', async () =>
   await assertSucceeds(updateDoc(doc(db, 'users/alice'), { full_name: 'Alice B', phone: '+61412345678' }));
 });
 
+test('users can turn the weekly email on and off and set its area, but not its unsubscribe token', async () => {
+  await seed('users/alice', { full_name: 'Alice', role: 'user' });
+  const db = as.user('alice');
+  await assertSucceeds(updateDoc(doc(db, 'users/alice'), { weekly_email: false, area_lat: -37.81, area_lng: 144.96 }));
+  await assertSucceeds(updateDoc(doc(db, 'users/alice'), { area_lat: null, area_lng: null }));
+  await assertFails(updateDoc(doc(db, 'users/alice'), { weekly_email: 'no' }));
+  await assertFails(updateDoc(doc(db, 'users/alice'), { area_lat: 120 }));
+  await assertFails(updateDoc(doc(db, 'users/alice'), { unsubscribe_token: 'mine-now-1234567890' }));
+  await assertFails(updateDoc(doc(db, 'users/alice'), { last_weekly_email: '2026-11-27' }));
+});
+
 test('only active listings can be saved to favourites, and a favourite can always be removed', async () => {
   for (const status of ['active', 'draft', 'pending_payment', 'pending_approval', 'completed', 'rejected']) {
     await seed(`garageSales/${status}`, listing({ status }));
@@ -141,7 +152,7 @@ test('admins cannot change roles directly (only via setUserRole)', async () => {
 
 // ---------- Listings ----------
 
-test('signed-in users see active listings only; visitors see no listing, so no address', async () => {
+test('only the seller and admins read a listing, so nobody else gets its address from it', async () => {
   await seed('garageSales/live', listing({ status: 'active', payment_status: 'paid' }));
   await seed('garageSales/draft', listing());
   const anon = as.anon();
@@ -149,11 +160,32 @@ test('signed-in users see active listings only; visitors see no listing, so no a
   await assertFails(getDoc(doc(anon, 'garageSales/draft')));
   await assertFails(getDocs(query(collection(anon, 'garageSales'), where('status', '==', 'active'))));
   const bob = as.user('bob');
-  await assertSucceeds(getDoc(doc(bob, 'garageSales/live')));
-  await assertSucceeds(getDocs(query(collection(bob, 'garageSales'), where('status', '==', 'active'))));
+  await assertFails(getDoc(doc(bob, 'garageSales/live')));
+  await assertFails(getDocs(query(collection(bob, 'garageSales'), where('status', '==', 'active'))));
   await assertFails(getDocs(collection(bob, 'garageSales')));
+  await assertSucceeds(getDoc(doc(as.user('alice'), 'garageSales/live')));
   await assertSucceeds(getDoc(doc(as.user('alice'), 'garageSales/draft')));
+  await assertSucceeds(getDocs(query(collection(as.user('alice'), 'garageSales'), where('user_id', '==', 'alice'))));
   await assertFails(getDoc(doc(bob, 'garageSales/draft')));
+  await assertSucceeds(getDoc(doc(as.admin(), 'garageSales/live')));
+});
+
+test('signed-in users read a street address only from its 5am time; visitors never', async () => {
+  const hour = 60 * 60 * 1000;
+  const address = (offset) => ({ address: '1 Smith St, Fitzroy VIC 3065', latitude: -37.8, longitude: 144.98,
+    visible_from: Timestamp.fromMillis(Date.now() + offset) });
+  await seed('listingAddresses/today', address(-hour));
+  await seed('listingAddresses/tomorrow', address(24 * hour));
+  const bob = as.user('bob');
+  await assertSucceeds(getDoc(doc(bob, 'listingAddresses/today')));
+  await assertFails(getDoc(doc(bob, 'listingAddresses/tomorrow')));
+  await assertFails(getDoc(doc(as.anon(), 'listingAddresses/today')));
+  await assertFails(getDocs(collection(bob, 'listingAddresses')));
+  await assertFails(getDoc(doc(bob, 'listingAddresses/missing')));
+  await assertSucceeds(getDoc(doc(as.admin(), 'listingAddresses/tomorrow')));
+  await assertFails(setDoc(doc(as.seller('alice'), 'listingAddresses/x'), address(-hour)));
+  await assertFails(updateDoc(doc(bob, 'listingAddresses/tomorrow'), { visible_from: Timestamp.fromMillis(0) }));
+  await assertFails(deleteDoc(doc(as.admin(), 'listingAddresses/today')));
 });
 
 test('anyone can read the public copies of live listings, and nobody but the server can write them', async () => {
@@ -292,7 +324,7 @@ test('edits to a live listing wait privately, and only an admin can put them liv
   await assertFails(getDoc(doc(as.user('bob'), 'listingEdits/live')));
   await assertSucceeds(getDoc(doc(seller, 'listingEdits/live')));
   await assertSucceeds(getDoc(doc(as.admin(), 'listingEdits/live')));
-  const stillPublic = await getDoc(doc(as.user('bob'), 'garageSales/live'));
+  const stillPublic = await getDoc(doc(as.admin(), 'garageSales/live'));
   assert.equal(stillPublic.data().title, listing().title);
 
   // A new edit replaces a refused one, and the seller can withdraw it.
@@ -429,7 +461,6 @@ test('free listings wait for admin approval and stay private until then', async 
   await assertFails(updateDoc(doc(db, 'garageSales/waiting'), { status: 'active' }));
 
   await assertSucceeds(updateDoc(doc(as.admin(), 'garageSales/waiting'), { status: 'active' }));
-  await assertSucceeds(getDoc(doc(as.user('bob'), 'garageSales/waiting')));
 });
 
 test('other users cannot edit or delete a listing', async () => {

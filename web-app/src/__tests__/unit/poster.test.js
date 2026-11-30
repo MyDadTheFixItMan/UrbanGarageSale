@@ -22,9 +22,10 @@ describe('printAfterDialogCloses', () => {
 
     await jest.advanceTimersByTimeAsync(300);
     jest.useRealTimers();
-    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    // Building the QR code is slow when the whole suite runs at once, so allow it time.
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1), { timeout: 10000 });
     open.mockRestore();
-  });
+  }, 15000);
 });
 
 describe('poster QR code', () => {

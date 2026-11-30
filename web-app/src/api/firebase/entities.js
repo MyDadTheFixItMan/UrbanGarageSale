@@ -22,9 +22,8 @@ import {
   serverTimestamp
 } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { httpsCallable } from 'firebase/functions';
 import { geohashQueryBounds } from 'geofire-common';
-import { auth, db, functions } from './app';
+import { auth, db, getFunctionsInstance } from './app';
 import { LISTING_STATUS, PAYMENT_STATUS } from '@/lib/listings';
 import { AppError, toAppError } from '@/lib/appError';
 import {
@@ -44,13 +43,39 @@ function requireUser(message = 'Please sign in and try again.') {
   return user;
 }
 
-// Only signed-in users may read listings, which hold the street address. Visitors read
-// publicListings, copies of live listings with the suburb but no address and an approximate pin
-// (firestore.rules, web-app/functions/lib/publicListing.js). Waits for Firebase to restore a
-// saved sign-in, so a returning user isn't treated as a visitor while the page loads.
-async function listingsCollection() {
+// Only a listing's seller and admins may read it (garageSales), as it holds the street address.
+// Everyone else reads publicListings, copies of live listings with the suburb but no address and
+// an approximate pin. Signed-in users add the address and exact pin from listingAddresses, which
+// they may read from 5am on the sale's first day (firestore.rules,
+// web-app/functions/lib/publicListing.js). Both wait for Firebase to restore a saved sign-in, so a
+// returning user isn't treated as a visitor while the page loads.
+async function signedInUser() {
   await auth.authStateReady();
-  return auth.currentUser ? 'garageSales' : 'publicListings';
+  return auth.currentUser;
+}
+
+// Whether the listing's address may be read now (address_visible_from has passed).
+export function addressIsVisible(listing, now = Date.now()) {
+  const from = listing?.address_visible_from;
+  const millis = typeof from?.toMillis === 'function' ? from.toMillis() : from ? new Date(from).getTime() : NaN;
+  return Number.isFinite(millis) && millis <= now;
+}
+
+// Public copies, with the street address and exact pin of each one whose 5am time has passed
+// when a user is signed in. An address that can't be read yet (a clock running fast) is left out.
+async function withAddresses(listings) {
+  if (!(await signedInUser())) return listings;
+  return Promise.all(listings.map(async (listing) => {
+    if (!addressIsVisible(listing)) return listing;
+    const snap = await getDoc(doc(db, 'listingAddresses', listing.id)).catch(() => null);
+    if (!snap?.exists()) return listing;
+    const { address, latitude, longitude } = snap.data();
+    return {
+      ...listing,
+      address,
+      ...(latitude != null && longitude != null ? { latitude, longitude, approximate_location: false } : {}),
+    };
+  }));
 }
 
 // Equality filters for the given fields, skipping ones that are not set.
@@ -103,9 +128,15 @@ function localIsoDate(date = new Date()) {
 
 // Calls a Cloud Function and resolves to its result. A failure becomes an AppError that keeps the
 // server's message, which callable functions write for users (HttpsError).
+// A callable Cloud Function (the Functions SDK loads on first use, see app.js).
+async function callable(name) {
+  const [{ httpsCallable }, functions] = await Promise.all([import('firebase/functions'), getFunctionsInstance()]);
+  return httpsCallable(functions, name);
+}
+
 async function callFunction(name, data) {
   try {
-    return (await httpsCallable(functions, name)(data)).data;
+    return (await (await callable(name))(data)).data;
   } catch (error) {
     throw toAppError(error, 'That request failed. Please try again.');
   }
@@ -126,16 +157,26 @@ export const firebaseEntities = {
     },
 
     filter: async (filters = {}) => {
-      const collectionName = await listingsCollection();
+      const user = await signedInUser();
       if (filters.id) {
-        const docSnap = await getDoc(doc(db, collectionName, filters.id));
-        return docSnap.exists() ? [{ id: docSnap.id, ...docSnap.data() }] : [];
+        // The seller reads their listing itself. Admins do too while it isn't live (awaiting
+        // approval, rejected or ended, which have no public copy), but see a live listing as
+        // everyone else does, so its address also waits for 5am on the first day. The admin
+        // dashboard shows them the address.
+        const own = user ? await getDoc(doc(db, 'garageSales', filters.id)).catch(() => null) : null;
+        if (own?.exists() && (own.data().user_id === user.uid || own.data().status !== LISTING_STATUS.ACTIVE)) {
+          return [{ id: own.id, ...own.data() }];
+        }
+        const docSnap = await getDoc(doc(db, 'publicListings', filters.id));
+        return docSnap.exists() ? withAddresses([{ id: docSnap.id, ...docSnap.data() }]) : [];
       }
 
-      // Public copies exist only for live listings and carry no seller, so a visitor's search for
-      // anything else finds nothing, and the status filter isn't needed.
-      const isPublic = collectionName === 'publicListings';
-      if (isPublic && (filters.user_id || filters.status !== LISTING_STATUS.ACTIVE)) return [];
+      // A seller's own listings, or listings that aren't live, come from garageSales (the rules
+      // allow only the seller's own, or an admin). Searches of live listings read the public
+      // copies, which exist only for live listings, so their status filter isn't needed.
+      const isPublic = !filters.user_id && filters.status === LISTING_STATUS.ACTIVE;
+      if (!isPublic && !user) return [];
+      const collectionName = isPublic ? 'publicListings' : 'garageSales';
       const garageSalesRef = collection(db, collectionName);
       const constraints = equalityConstraints(filters, isPublic ? ['postcode'] : ['user_id', 'status', 'postcode']);
       let results;
@@ -153,12 +194,17 @@ export const firebaseEntities = {
         const snapshot = await getDocs(query(garageSalesRef, ...constraints, ...(capped ? [limit(MAX_LISTINGS_UNLOCATED)] : [])));
         results = toRecords(snapshot);
       }
+      if (isPublic) results = await withAddresses(results);
 
       return refineListingResults(results, filters);
     },
 
-    // Listings the user may not read (no longer live) are skipped.
+    // Admin: the listings themselves. Listings the user may not read are skipped.
     getByIds: (ids) => getByIds('garageSales', ids),
+
+    // Live listings as anyone sees them (public copies, with the address once it's shown), for a
+    // buyer's favourites. Listings no longer live have no copy, so they're skipped.
+    publicByIds: async (ids) => withAddresses(await getByIds('publicListings', ids)),
 
     // Admin: one page of listings, optionally with a single status.
     /** @param {{ status?: string, cursor?: any }} [options] */
@@ -171,7 +217,7 @@ export const firebaseEntities = {
 
     // Admin: rejects a listing awaiting approval and refunds its listing fee (Cloud Function).
     reject: async (id, reason) => {
-      const result = await httpsCallable(functions, 'rejectListing')({ saleId: id, reason });
+      const result = await (await callable('rejectListing'))({ saleId: id, reason });
       return result.data;
     },
 
@@ -219,12 +265,12 @@ export const firebaseEntities = {
 
     // Admin: puts the changes live on the listing and deletes the photos they replaced (Cloud Function).
     approve: async ({ id }) => {
-      await httpsCallable(functions, 'approveListingEdit')({ saleId: id });
+      await (await callable('approveListingEdit'))({ saleId: id });
     },
 
     // Admin: keeps the listing as it is and tells the seller why (Cloud Function).
     refuse: async (saleId, reason) => {
-      const result = await httpsCallable(functions, 'refuseListingEdit')({ saleId, reason });
+      const result = await (await callable('refuseListingEdit'))({ saleId, reason });
       return result.data;
     }
   },
@@ -271,14 +317,14 @@ export const firebaseEntities = {
 
     // Admin: sets the admin claim and role, and records the change in the audit log.
     setRole: async (id, role) => {
-      await httpsCallable(functions, 'setUserRole')({ userId: id, role });
+      await (await callable('setUserRole'))({ userId: id, role });
       return { id, role };
     },
 
     delete: async (id) => {
       // Admin-only Cloud Function: removes the auth account and the user's personal data.
       requireUser('Not authenticated. Please log in to delete users.');
-      await httpsCallable(functions, 'deleteUser')({ userId: id });
+      await (await callable('deleteUser'))({ userId: id });
       return { id, deleted: true };
     },
 
@@ -288,7 +334,7 @@ export const firebaseEntities = {
     deleteMe: async () => {
       requireUser('Please sign in to delete your account.');
       try {
-        await httpsCallable(functions, 'deleteMyAccount')({});
+        await (await callable('deleteMyAccount'))({});
       } catch (error) {
         if (error?.details?.reason === 'recent-login-required') {
           throw new AppError(error.message, { code: 'app/recent-login-required', cause: error });
@@ -415,7 +461,7 @@ export const firebaseEntities = {
 
     // Top 10 postcodes by listing count, counted server-side by an admin Cloud Function.
     topPostcodes: async (state) => {
-      const result = await httpsCallable(functions, 'adminTopPostcodes')({ state: state || null });
+      const result = await (await callable('adminTopPostcodes'))({ state: state || null });
       const data = /** @type {{ postcodes?: Array<{ name: string, count: number }> }} */ (result.data);
       return data.postcodes || [];
     }

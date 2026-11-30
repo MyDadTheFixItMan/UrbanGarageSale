@@ -104,11 +104,15 @@ service cloud.firestore {
       let d = request.resource.data;
       let keys = changedKeys();
       return keys.hasOnly(['email', 'full_name', 'address', 'phone', 'phone_verified',
-                           'suburb', 'postcode', 'state', 'created_date', 'role']) &&
+                           'suburb', 'postcode', 'state', 'created_date', 'role',
+                           'weekly_email', 'area_lat', 'area_lng']) &&
              isText(d, keys, 'email', 254) && isText(d, keys, 'full_name', 100) &&
              isText(d, keys, 'address', 300) && isText(d, keys, 'suburb', 100) && isText(d, keys, 'phone', 20) &&
              matchesOrEmpty(d, keys, 'postcode', '^[0-9]{4}$') && isText(d, keys, 'state', 3) &&
-             isText(d, keys, 'created_date', 40) && isBool(d, keys, 'phone_verified');
+             isText(d, keys, 'created_date', 40) && isBool(d, keys, 'phone_verified') &&
+             // The weekly sales email: on/off, and the area it covers (about 1 km from the address).
+             isBool(d, keys, 'weekly_email') &&
+             isCoordinateOrNull(d, keys, 'area_lat', 90) && isCoordinateOrNull(d, keys, 'area_lng', 180);
     }
 
     // Fields a seller may write on their own listing. Status, payment and ownership rules are
@@ -140,7 +144,9 @@ service cloud.firestore {
     function protectedUserFields() {
       return ['role', 'two_fa_enabled', 'two_fa_enabled_date', 'two_fa_disabled_date',
               'cardPaymentsEnabled', 'stripeConnectId', 'stripeAccountType', 'stripeConnectSetup',
-              'stripeBusinessName', 'stripeBusinessType', 'stripeCountry', 'stripeEmail', 'linkedAt'];
+              'stripeBusinessName', 'stripeBusinessType', 'stripeCountry', 'stripeEmail', 'linkedAt',
+              // Set by the weekly sales email (functions/index.js sendWeeklySalesEmail).
+              'unsubscribe_token', 'last_weekly_email'];
     }
 
     match /users/{userId} {
@@ -230,12 +236,10 @@ service cloud.firestore {
     }
 
     match /garageSales/{saleId} {
-      // Signed-in users see live listings, street address included. Visitors who aren't signed in
-      // read publicListings instead, which has no address. Drafts, unpaid, pending and rejected
-      // listings are visible to their owner and admins. Queries by other users must filter on
-      // status == 'active'.
-      allow read: if (signedIn() && resource.data.get('status', '') == 'active') ||
-                     (signedIn() && request.auth.uid == resource.data.get('user_id', '')) ||
+      // Only the seller and admins read listings, which hold the street address. Everyone else
+      // reads publicListings, which has the suburb but no address, and signed-in users get the
+      // address from listingAddresses once the sale's first day reaches 5am.
+      allow read: if (signedIn() && request.auth.uid == resource.data.get('user_id', '')) ||
                      isAdmin();
 
       // Listings are public, so they must not carry the seller's email address.
@@ -269,6 +273,16 @@ service cloud.firestore {
     // approximate pin (web-app/functions/lib/publicListing.js).
     match /publicListings/{saleId} {
       allow read: if true;
+      allow write: if false;
+    }
+
+    // ---------- Street addresses of live listings ----------
+    // Written only by the syncPublicListing Cloud Function. Signed-in users may read one, a
+    // listing at a time, from 5am local time on the sale's first day (visible_from); until then
+    // listings show the suburb only. Admins read them any time.
+    match /listingAddresses/{saleId} {
+      allow get: if (signedIn() && request.time >= resource.data.visible_from) || isAdmin();
+      allow list: if isAdmin();
       allow write: if false;
     }
 

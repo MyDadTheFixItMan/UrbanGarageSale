@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { firebase } from '@/api/firebaseClient';
 import { useQuery } from '@tanstack/react-query';
-import { canBeSaved, canBeShared, hasFinished, SALE_TYPE_LABELS } from '@/lib/listings';
+import { addressShownFrom, canBeSaved, canBeShared, hasFinished, hasStreetAddress, SALE_TYPE_LABELS } from '@/lib/listings';
 import { listingShareUrl, openShareSheet, shareSheetData, SHARE_CHANNELS } from '@/lib/share';
 import ListingPlaceholder from '@/components/listings/ListingPlaceholder';
 import ShareListingDialog from '@/components/listings/ShareListingDialog';
@@ -11,7 +11,7 @@ import { documentTitle, saleTitle } from '@/lib/seo/site';
 import { createPageUrl } from '../utils';
 import {
     MapPin, Clock, Calendar, Heart, Navigation, ChevronLeft,
-    Share2, Tag, Loader2, Printer
+    Share2, Tag, Loader2, Printer, FileImage
 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ import { useToggleSaved } from '@/lib/useToggleSaved';
 import { directionsUrl, saleLocation } from '@/lib/route';
 import { ADMIN_TABS } from './admin/tabs';
 import ReportListing from '@/components/listings/ReportListing';
+import PrintSaleTagsDialog from '@/components/listings/PrintSaleTagsDialog';
 import {
     Dialog,
     DialogContent,
@@ -208,6 +209,7 @@ export default function ListingDetails() {
                     onClick={handleShare}
                     className="flex-shrink-0 bg-white"
                     aria-label="Share this listing"
+                    title="Share this listing"
                 >
                     <Share2 className="w-5 h-5" />
                 </Button>
@@ -218,16 +220,36 @@ export default function ListingDetails() {
                     variant="outline"
                     onClick={() => setPrintDialogOpen(true)}
                     className="flex-shrink-0 bg-white"
-                    aria-label="Print garage sale sign"
-                    title="Print this garage sale sign"
+                    aria-label="Print sale poster"
+                    title="Print sale poster"
                 >
-                    <Printer className="w-5 h-5" />
+                    <FileImage className="w-5 h-5" />
                 </Button>
             )}
 
+            {/* Wide screens only: on phones a fourth button pushes Get Directions off the screen.
+                Phones print tags from the listing's card on the Profile page. */}
+            {isOwner && (
+                <PrintSaleTagsDialog>
+                    <Button
+                        variant="outline"
+                        className="hidden lg:inline-flex flex-shrink-0 bg-white"
+                        aria-label="Print sale tags"
+                        title="Print price tags for your items"
+                    >
+                        <Tag className="w-5 h-5" />
+                    </Button>
+                </PrintSaleTagsDialog>
+            )}
+
             {/* Visitors only have the suburb (the public copy has no address), so directions
-                need signing in. */}
-            {isAuthenticated ? (
+                need signing in, and signed-in users get them from 5am on the sale's first day. */}
+            {isAuthenticated && !hasStreetAddress(sale) ? (
+                <Button disabled className="flex-1 bg-navy hover:bg-navy-dark gap-2">
+                    <Navigation className="w-5 h-5" />
+                    Directions from 5am
+                </Button>
+            ) : isAuthenticated ? (
                 <Button
                     onClick={handleGetDirections}
                     className="flex-1 bg-navy hover:bg-navy-dark gap-2"
@@ -349,6 +371,10 @@ export default function ListingDetails() {
                                 <img
                                     src={sale.photos[selectedImageIndex]}
                                     alt={sale.title}
+                                    // Download this before the other photos. React 18 only passes the
+                                    // lowercase spelling through to the page (React 19 adds fetchPriority).
+                                    // eslint-disable-next-line react/no-unknown-property
+                                    fetchpriority="high"
                                     className="w-full h-full object-cover"
                                 />
                             ) : (
@@ -368,9 +394,12 @@ export default function ListingDetails() {
                                                 : 'border-transparent opacity-70 hover:opacity-100'
                                         }`}
                                     >
+                                        {/* The small card-sized copy where there is one: these are 80px wide. */}
                                         <img
-                                            src={photo}
+                                            src={sale.thumbnails?.[index] || photo}
                                             alt={`${sale.title} ${index + 1}`}
+                                            loading="lazy"
+                                            decoding="async"
                                             className="w-full h-full object-cover"
                                         />
                                     </button>
@@ -442,9 +471,15 @@ export default function ListingDetails() {
                                         <p className="font-medium text-navy">
                                             {[sale.suburb, sale.state, sale.postcode].filter(Boolean).join(' ')}
                                         </p>
-                                        <p className="text-sm text-slate-500">
-                                            <Link to={createPageUrl('Login')} className="text-navy underline">Sign in</Link> to see the street address.
-                                        </p>
+                                        {isAuthenticated ? (
+                                            <p className="text-sm text-slate-500">
+                                                The full street address is shown from {addressShownFrom(sale) || '5am on the day of the sale'}.
+                                            </p>
+                                        ) : (
+                                            <p className="text-sm text-slate-500">
+                                                <Link to={createPageUrl('Login')} className="text-navy underline">Sign in</Link> to see the street address from {addressShownFrom(sale) || '5am on the day of the sale'}.
+                                            </p>
+                                        )}
                                     </div>
                                 )}
                             </div>

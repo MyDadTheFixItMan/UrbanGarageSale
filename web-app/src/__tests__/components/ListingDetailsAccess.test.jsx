@@ -50,7 +50,7 @@ async function renderListing({ listing = fullListing, userId = 'someone-else', u
   if (userId) await waitFor(() => expect(firebase.auth.me).toHaveBeenCalled());
 }
 
-const printButtons = () => screen.queryAllByRole('button', { name: /print garage sale sign/i });
+const printButtons = () => screen.queryAllByRole('button', { name: /print sale poster/i });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -85,9 +85,20 @@ describe('ListingDetails address', () => {
     await renderListing({ listing: { ...publicCopy, approximate_location: true }, userId: null });
     expect(screen.getByText('Ocean Grove VIC 3226')).toBeInTheDocument();
     expect(screen.queryByText('12 Example St')).not.toBeInTheDocument();
-    expect(screen.getByText(/to see the street address/i)).toBeInTheDocument();
+    expect(screen.getByText(/to see the street address from 5am/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /get directions/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /sign in for directions/i }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('ListingDetails address before 5am on the first day', () => {
+  it('shows signed-in users the suburb only, and when the address and directions will be shown', async () => {
+    await renderListing({ listing: { ...publicCopy, approximate_location: true, start_date: '2026-12-05', end_date: '2026-12-05' } });
+    expect(screen.getByText('Ocean Grove VIC 3226')).toBeInTheDocument();
+    expect(screen.queryByText('12 Example St')).not.toBeInTheDocument();
+    expect(screen.getByText(/full street address is shown from 5am Saturday 5 December/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /get directions/i })).not.toBeInTheDocument();
+    screen.getAllByRole('button', { name: /directions from 5am/i }).forEach((button) => expect(button).toBeDisabled());
   });
 });
 

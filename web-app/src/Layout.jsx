@@ -190,7 +190,8 @@ export default function Layout({ children, currentPageName }) {
                     </nav>
 
                     <div className="justify-self-end col-start-3 flex items-center gap-2">
-                        {isAuthenticated ? (
+                        {/* Nothing until Firebase says who is signed in, so the wrong button never flashes. */}
+                        {!authKnown ? null : isAuthenticated ? (
                             <Button
                                 variant="ghost"
                                 size="sm"

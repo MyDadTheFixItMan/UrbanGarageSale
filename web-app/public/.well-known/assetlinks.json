@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "au.com.urbangaragesales.app",
+      "sha256_cert_fingerprints": [
+        "D7:1C:4B:07:56:E0:40:05:4F:48:4D:CC:F2:30:13:87:25:D9:72:55:05:86:03:2F:A4:F5:2B:9F:90:4F:51:61"
+      ]
+    }
+  }
+]

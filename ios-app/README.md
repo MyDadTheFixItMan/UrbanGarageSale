@@ -6,7 +6,8 @@ website switches on when it's running inside the app:
 
 | Feature | How |
 |---|---|
-| Share a sale (link or flyer image) | The iPhone share sheet (`@capacitor/share`, `@capacitor/filesystem`) |
+| Share a sale (link or flyer image) | The iPhone share sheet (`@capacitor/share` for links; the flyer image uses the web view's own share sheet, which iPhones support from iOS 15) |
+| Paying for a listing | Stripe Checkout opens in a Safari sheet over the app (`@capacitor/browser`), so 3-D Secure, bank pages and Apple Pay work. Closing it takes the seller to My Listings |
 | "Sales near me" | The app's own location permission (`@capacitor/geolocation`), so iPhones don't ask twice |
 | Directions | Opens Apple Maps (one sale), or Apple/Google Maps for a route with several stops |
 | Sign in with Google | Native Google sign-in (`@capacitor-firebase/authentication`). Google blocks its sign-in page inside apps, so the website's popup can't be used |
@@ -15,6 +16,10 @@ website switches on when it's running inside the app:
 
 The website code for all of this is in [web-app/src/lib/nativeApp.js](../web-app/src/lib/nativeApp.js).
 In a normal browser none of it runs, so the website works exactly as before.
+
+`@capacitor/core` is pinned to the same exact version in `web-app/package.json` and
+`ios-app/package.json`. Update them together, never one alone (Dependabot PRs for either should
+be closed and done by hand).
 
 - Bundle ID: `au.com.urbangaragesales.app` (same as the Android app; can't change once published)
 - Name under the icon: **Urban Sales** (same as Android)
@@ -39,9 +44,16 @@ The cost: the app needs an internet connection (it shows a "You're offline" page
 Apple looks harder at apps that load a website (guideline 4.2), which is why the native features
 above matter.
 
-Pages on `www.urbangaragesales.com.au`, `urbangaragesales.com.au` and Stripe Checkout
-(`checkout.stripe.com`) open inside the app. Every other link (Facebook, WhatsApp, maps, email)
-opens in its own app or in Safari.
+Only pages on `www.urbangaragesales.com.au` and `urbangaragesales.com.au` open inside the app.
+Every other link (Facebook, WhatsApp, maps, email) opens in its own app or in Safari, and Stripe
+Checkout opens in a Safari sheet.
+
+Security: the native features only answer the website's own pages.
+[App/AppBridgeViewController.swift](ios/App/App/AppBridgeViewController.swift) drops any call
+that doesn't come from the main page of `https://www.urbangaragesales.com.au` (or the bare
+domain), so frames inside a page (reCAPTCHA, Stripe, ads) and other sites can't use them. Check it
+still works after any Capacitor update. Release builds have no web inspector and no Capacitor
+logging; Debug builds have both.
 
 ## What you need
 
@@ -81,11 +93,11 @@ opens in its own app or in Safari.
    The Xcode project already expects it there (it shows in red until the file exists). It's
    git-ignored: **never commit it**, the repo is public. Keep a copy in your password manager.
    Without it the app closes as soon as it opens.
-4. Open the file and copy the value of **REVERSED_CLIENT_ID** (looks like
-   `com.googleusercontent.apps.1234-abcd`). In Xcode: App target → Build Settings → search
-   `GOOGLE_REVERSED_CLIENT_ID` → replace `com.googleusercontent.apps.REPLACE-ME` with it (both
-   Debug and Release). Or edit the two lines in `ios/App/App.xcodeproj/project.pbxproj`. This value
-   isn't secret (every copy of the app contains it), so it's fine to commit it.
+4. Copy `ios-app/ios/App/Secrets.example.xcconfig` to `ios-app/ios/App/Secrets.xcconfig` (same
+   folder; git-ignored). Open GoogleService-Info.plist, copy the value of **REVERSED_CLIENT_ID**
+   (looks like `com.googleusercontent.apps.1234-abcd`) and put it after
+   `GOOGLE_REVERSED_CLIENT_ID = ` in Secrets.xcconfig. Debug and Release builds both read it
+   (through `ios/shared.xcconfig`). Without it the app builds, but Google sign-in fails.
 5. App Check: if App Check is ever **enforced** for Firestore, Storage or Functions, nothing changes
    for the app, because the app runs the website's own App Check (reCAPTCHA Enterprise) on the
    website's domain.
@@ -111,7 +123,8 @@ offers Google sign-in (guideline 4.8). The button is built but hidden until this
 ### 4. Google sign-in
 
 Nothing extra beyond step 2: the Firebase iOS app creates the Google iOS client automatically.
-If sign-in says the app is missing a URL scheme, step 2.4 wasn't done.
+If sign-in says the app is missing a URL scheme, step 2.4 wasn't done (or Xcode needs a Clean
+Build Folder after adding Secrets.xcconfig).
 
 ## Building and uploading to TestFlight (on a Mac)
 
@@ -124,7 +137,7 @@ npx cap open ios    # opens Xcode
 
 Then in Xcode:
 
-1. Check `App/App/GoogleService-Info.plist` is there and `GOOGLE_REVERSED_CLIENT_ID` is set.
+1. Check `App/App/GoogleService-Info.plist` and `App/Secrets.xcconfig` are there (step 2).
 2. Click the **App** project → **App** target → **Signing & Capabilities** → Team: your Apple
    Developer team, leave "Automatically manage signing" ticked. The Sign in with Apple and Push
    Notifications capabilities are already listed (from `App/App.entitlements`).
@@ -147,7 +160,7 @@ Then in Xcode:
 3. Environment variables (group `ios_app`, mark as **Secure**): `GOOGLE_SERVICE_INFO_PLIST` =
    the contents of GoogleService-Info.plist encoded as base64 (`base64 -i GoogleService-Info.plist`
    on a Mac, or `[Convert]::ToBase64String([IO.File]::ReadAllBytes("GoogleService-Info.plist"))` in
-   PowerShell).
+   PowerShell), and `GOOGLE_REVERSED_CLIENT_ID` = the REVERSED_CLIENT_ID value from that file.
 4. Add a `codemagic.yaml` at the top of the repo (not added yet, so nothing builds by accident):
 
    ```yaml
@@ -170,6 +183,7 @@ Then in Xcode:
              cd ios-app
              npm ci
              echo "$GOOGLE_SERVICE_INFO_PLIST" | base64 --decode > ios/App/App/GoogleService-Info.plist
+             echo "GOOGLE_REVERSED_CLIENT_ID = $GOOGLE_REVERSED_CLIENT_ID" > ios/App/Secrets.xcconfig
              npx cap sync ios
          - name: Set build number
            script: |
@@ -187,8 +201,7 @@ Then in Xcode:
            submit_to_testflight: false
    ```
 
-   `APP_STORE_APPLE_ID` is the number in the App Store Connect app page address. Set
-   `GOOGLE_REVERSED_CLIENT_ID` in the project file first (step 2.4).
+   `APP_STORE_APPLE_ID` is the number in the App Store Connect app page address.
 
 ## Before sending it for App Store review
 
@@ -212,13 +225,17 @@ Then in Xcode:
 
 Undecided. Selling listing fees through Stripe inside an iPhone app can break Apple's rule that
 digital purchases go through Apple's in-app purchase (guideline 3.1.1). Today the app works like
-the website (Stripe Checkout opens inside the app).
+the website: Stripe Checkout opens in a Safari sheet over the app. After paying, Stripe's return
+page loads in that sheet, where the seller isn't signed in (the sheet has Safari's cookies, not the
+app's), so it shows the sign-in page. The payment is still recorded by Stripe's webhook; the seller
+taps Done and lands on My Listings.
 
 The switch `HIDE_PAID_LISTINGS_IN_IOS_APP` in
 [web-app/src/lib/nativeApp.js](../web-app/src/lib/nativeApp.js) (off now) hides buying a listing in
-the iPhone app only: the price note, the Publish button for paid listings, "Pay" on My Listings and
-the Payment page's pay button. Drafts, free periods and free listing codes keep working. It's a
-website setting, so turning it on or off needs a website deploy, not an app update.
+the iPhone app only: the price (the "drafts are kept for 2 days" note stays), the Publish button
+for paid listings, and the Payment page's pay button. "Pay" on My Listings becomes "Use a code",
+which opens the free listing code screen. Drafts, free periods and free listing codes keep working.
+It's a website setting, so turning it on or off needs a website deploy, not an app update.
 
 ## Notifications (not live)
 

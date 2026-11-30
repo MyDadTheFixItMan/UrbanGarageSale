@@ -3,7 +3,7 @@
 // address. Pure helpers apart from openShareSheet and copyText, so they are unit tested directly.
 import { saleDatesLabel, formatTimeAU } from '@/lib/format';
 import { SALE_TYPE_LABELS } from '@/lib/listings';
-import { isNativeApp, nativeShare, nativeShareFile } from '@/lib/nativeApp';
+import { isNativeApp, nativeShare } from '@/lib/nativeApp';
 
 // How a link was shared. It goes in the link's utm_source, so visits and sign-ups from shared links
 // show up in the marketing figures, split by how they were shared. The tags follow the marketing
@@ -106,10 +106,11 @@ export function flyerFileName(listing) {
 }
 
 // True when openShareSheet can open a share sheet: in the iPhone app, or a browser with the Web
-// Share API. With `files`, true only if they can be shared too.
+// Share API. With `files`, true only if they can be shared too (in the app as well: images use the
+// web view's share sheet).
 /** @param {ShareData} [data] */
 export function canOpenShareSheet(data) {
-    if (isNativeApp()) return true;
+    if (isNativeApp() && !data?.files) return true;
     if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
     return !data?.files || navigator.canShare?.(data) === true;
 }
@@ -122,9 +123,7 @@ export function canOpenShareSheet(data) {
  * @returns {Promise<'shared' | 'cancelled' | 'unavailable'>}
  */
 export async function openShareSheet(data) {
-    if (isNativeApp()) {
-        return data.files?.length ? nativeShareFile(data.files[0]) : nativeShare(data);
-    }
+    if (isNativeApp() && !data.files) return nativeShare(data);
     if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return 'unavailable';
     if (data.files && !navigator.canShare?.(data)) return 'unavailable';
     try {

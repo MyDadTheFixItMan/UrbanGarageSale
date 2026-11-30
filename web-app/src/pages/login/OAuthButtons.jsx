@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { firebase } from '@/api/firebaseClient';
 import { profileFromOAuthUser } from './loginForms';
 import { SHOW_APPLE_SIGN_IN_IN_APP, isIosApp } from '@/lib/nativeApp';
@@ -61,6 +61,19 @@ export function visibleProviders({ iosApp = isIosApp(), appleInApp = SHOW_APPLE_
 
 // Google / Facebook / Apple buttons. `compact` is the smaller style used under the sign-up form.
 export default function OAuthButtons({ onSelect, disabled, label, compact = false }) {
+    // The pages disable the buttons while a sign-in runs, but only from their next render. This
+    // stops a quick double tap starting two sign-ins (in the app, two native sign-in sheets).
+    const running = useRef(false);
+    const select = async (provider) => {
+        if (running.current) return;
+        running.current = true;
+        try {
+            await onSelect(provider);
+        } finally {
+            running.current = false;
+        }
+    };
+
     return (
         <>
             <div className={`${compact ? 'my-4' : 'my-6'} flex items-center`}>
@@ -73,7 +86,7 @@ export default function OAuthButtons({ onSelect, disabled, label, compact = fals
                     <button
                         key={provider}
                         type="button"
-                        onClick={() => onSelect(provider)}
+                        onClick={() => select(provider)}
                         disabled={disabled}
                         className={`w-full flex items-center justify-center gap-2 px-4 py-2 border rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed${provider === 'apple' ? APPLE_STYLE : ' border-slate-300 hover:bg-slate-50'}${compact ? ' text-sm' : ''}`}
                     >

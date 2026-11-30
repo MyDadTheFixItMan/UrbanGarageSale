@@ -1,0 +1,2 @@
+// Settings for Release builds (TestFlight and the App Store). Debug builds use debug.xcconfig.
+#include "shared.xcconfig"

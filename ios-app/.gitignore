@@ -6,3 +6,7 @@ GoogleService-Info.plist
 
 # Symlinks Capacitor makes on a Mac for the Firebase sign-in package (cap sync).
 ios/App/CapApp-SPM/symlinks/
+
+# The app's own values for this machine/build (Google sign-in client). Copy
+# ios/App/Secrets.example.xcconfig to ios/App/Secrets.xcconfig and fill it in.
+ios/App/Secrets.xcconfig

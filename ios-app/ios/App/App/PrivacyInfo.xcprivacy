@@ -8,15 +8,6 @@
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
-		<!-- @capacitor/filesystem reads file dates in the app's own folders (the flyer image is saved to the cache before sharing). -->
-		<dict>
-			<key>NSPrivacyAccessedAPIType</key>
-			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
-			<key>NSPrivacyAccessedAPITypeReasons</key>
-			<array>
-				<string>C617.1</string>
-			</array>
-		</dict>
 		<!-- Firebase and Google Sign-In keep their own settings in UserDefaults. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>

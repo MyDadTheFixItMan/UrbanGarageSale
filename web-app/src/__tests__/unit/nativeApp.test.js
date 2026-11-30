@@ -18,7 +18,7 @@ import {
   nativeCurrentPosition,
   nativeOAuthSignIn,
   nativeShare,
-  nativeShareFile,
+  openCheckout,
   paidListingsHidden,
 } from '@/lib/nativeApp';
 
@@ -94,26 +94,45 @@ describe('nativeShare', () => {
   });
 });
 
-describe('nativeShareFile', () => {
-  it("saves the image to the app's cache and shares that file", async () => {
-    nativePlugins.Filesystem = { writeFile: jest.fn().mockResolvedValue({ uri: 'file:///cache/flyer.jpg' }) };
-    nativePlugins.Share = { share: jest.fn().mockResolvedValue({}) };
-    const file = new File(['hi'], 'flyer.jpg', { type: 'image/jpeg' });
-    file.arrayBuffer ??= async () => new TextEncoder().encode('hi').buffer;
-
-    await expect(nativeShareFile(file)).resolves.toBe('shared');
-    expect(nativePlugins.Filesystem.writeFile).toHaveBeenCalledWith({ path: 'flyer.jpg', data: btoa('hi'), directory: 'CACHE' });
-    expect(nativePlugins.Share.share).toHaveBeenCalledWith({ files: ['file:///cache/flyer.jpg'] });
+describe('openCheckout', () => {
+  it('goes to Checkout as before on the website', async () => {
+    await expect(openCheckout('http://localhost/#checkout')).resolves.toBe('redirected');
+    expect(window.location.hash).toBe('#checkout');
   });
 
-  it('is unavailable if the file cannot be saved', async () => {
-    nativePlugins.Filesystem = { writeFile: jest.fn().mockRejectedValue(new Error('Disk full')) };
-    nativePlugins.Share = { share: jest.fn() };
-    const file = new File(['hi'], 'flyer.jpg');
-    file.arrayBuffer ??= async () => new TextEncoder().encode('hi').buffer;
+  it('opens Checkout in a Safari sheet in the app and resolves once it is closed', async () => {
+    inApp('ios');
+    let closeSheet;
+    const remove = jest.fn();
+    nativePlugins.Browser = {
+      addListener: jest.fn(async (event, callback) => {
+        if (event === 'browserFinished') closeSheet = callback;
+        return { remove };
+      }),
+      open: jest.fn(async () => {}),
+    };
 
-    await expect(nativeShareFile(file)).resolves.toBe('unavailable');
-    expect(nativePlugins.Share.share).not.toHaveBeenCalled();
+    let outcome;
+    const opening = openCheckout('https://checkout.stripe.com/c/pay/cs_test').then((result) => { outcome = result; });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(nativePlugins.Browser.open).toHaveBeenCalledWith({ url: 'https://checkout.stripe.com/c/pay/cs_test', presentationStyle: 'fullscreen' });
+    expect(outcome).toBeUndefined();
+
+    closeSheet();
+    await opening;
+    expect(outcome).toBe('closed');
+    expect(remove).toHaveBeenCalled();
+  });
+
+  it('stops listening if the sheet fails to open', async () => {
+    inApp('ios');
+    const remove = jest.fn();
+    nativePlugins.Browser = {
+      addListener: jest.fn(async () => ({ remove })),
+      open: jest.fn().mockRejectedValue(new Error('No sheet')),
+    };
+    await expect(openCheckout('https://checkout.stripe.com/x')).rejects.toThrow('No sheet');
+    expect(remove).toHaveBeenCalled();
   });
 });
 

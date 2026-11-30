@@ -153,27 +153,36 @@ describe('openShareSheet', () => {
 
 describe('sharing in the iPhone app', () => {
   afterEach(() => {
-    delete window.Capacitor;
     delete navigator.share;
+    delete navigator.canShare;
     jest.resetModules();
   });
 
-  it("uses the phone's share sheet for links and the flyer, not the browser's", async () => {
+  it("uses the phone's share sheet for links, and the web view's for the flyer image", async () => {
     jest.resetModules();
     const nativeShare = jest.fn().mockResolvedValue('shared');
-    const nativeShareFile = jest.fn().mockResolvedValue('cancelled');
-    jest.doMock('@/lib/nativeApp', () => ({ isNativeApp: () => true, nativeShare, nativeShareFile }));
+    jest.doMock('@/lib/nativeApp', () => ({ isNativeApp: () => true, nativeShare }));
     const share = await import('@/lib/share');
-    setNavigator('share', jest.fn());
+    setNavigator('share', jest.fn().mockResolvedValue(undefined));
+    setNavigator('canShare', jest.fn(() => true));
     const flyer = new File(['x'], 'flyer.jpg');
 
     expect(share.canOpenShareSheet()).toBe(true);
     expect(share.canOpenShareSheet({ files: [flyer] })).toBe(true);
     await expect(share.openShareSheet({ title: 'Sale', url: 'https://x.test' })).resolves.toBe('shared');
     expect(nativeShare).toHaveBeenCalledWith({ title: 'Sale', url: 'https://x.test' });
-    await expect(share.openShareSheet({ files: [flyer] })).resolves.toBe('cancelled');
-    expect(nativeShareFile).toHaveBeenCalledWith(flyer);
     expect(navigator.share).not.toHaveBeenCalled();
+
+    await expect(share.openShareSheet({ files: [flyer] })).resolves.toBe('shared');
+    expect(navigator.share).toHaveBeenCalledWith({ files: [flyer] });
+    expect(nativeShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the flyer as unshareable when the web view can't share files", async () => {
+    jest.resetModules();
+    jest.doMock('@/lib/nativeApp', () => ({ isNativeApp: () => true, nativeShare: jest.fn() }));
+    const share = await import('@/lib/share');
+    expect(share.canOpenShareSheet({ files: [new File(['x'], 'flyer.jpg')] })).toBe(false);
   });
 });
 

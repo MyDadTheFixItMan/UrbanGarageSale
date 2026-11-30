@@ -1,9 +1,10 @@
 // The iPhone app (ios-app/ in this repo) is a Capacitor shell that opens this website. Inside it,
 // Capacitor adds `window.Capacitor` before the page's own scripts run, and a few things work
-// better through the phone's own features: the share sheet, location, and Google / Apple sign-in
-// (Google refuses to sign in inside an app's web view). Everything here does nothing in a normal
-// browser, so the website behaves exactly as before. Capacitor's code is only downloaded inside
-// the app.
+// better through the phone's own features: the share sheet, location, Stripe Checkout, and
+// Google / Apple sign-in (Google refuses to sign in inside an app's web view). Everything here
+// does nothing in a normal browser, so the website behaves exactly as before. Capacitor's code is
+// only downloaded inside the app. @capacitor/core is pinned to the version in ios-app/package.json:
+// update both together.
 
 // Owner's switches for the iPhone app. Changing one needs a website deploy, not an app update.
 
@@ -53,7 +54,9 @@ function nativePlugin(name) {
 const isCancel = (error) => /cancel|error 1001\b/i.test(String(error?.message || error || ''));
 
 /**
- * Opens the phone's share sheet. Same answers as openShareSheet in lib/share.js.
+ * Opens the phone's share sheet for a link. Same answers as openShareSheet in lib/share.js. Images
+ * (the seller's flyer) use the web view's own share sheet (navigator.share with files), which
+ * iPhone web views support from iOS 15.
  * @param {{ title?: string, text?: string, url?: string }} data
  * @returns {Promise<'shared' | 'cancelled' | 'unavailable'>}
  */
@@ -67,31 +70,31 @@ export async function nativeShare({ title, text, url }) {
     }
 }
 
-/** @param {Blob} file */
-async function base64Of(file) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    }
-    return btoa(binary);
-}
-
 /**
- * Shares an image (the seller's flyer). The share sheet takes files from the phone's storage, so
- * it's saved to the app's cache first.
- * @param {File} file
- * @returns {Promise<'shared' | 'cancelled' | 'unavailable'>}
+ * Opens Stripe Checkout. On the website the page goes to Checkout as before. In the app it opens
+ * in a Safari sheet over the app (3-D Secure, bank pages and Apple Pay work there, and Stripe's
+ * page never gets the app's native features), and this resolves once the person closes the sheet.
+ * Stripe's webhook marks the listing paid, so the caller just refreshes and moves on.
+ * @param {string} url
+ * @returns {Promise<'redirected' | 'closed'>}
  */
-export async function nativeShareFile(file) {
-    try {
-        const [Filesystem, Share] = await Promise.all([nativePlugin('Filesystem'), nativePlugin('Share')]);
-        const { uri } = await Filesystem.writeFile({ path: file.name || 'flyer.jpg', data: await base64Of(file), directory: 'CACHE' });
-        await Share.share({ files: [uri] });
-        return 'shared';
-    } catch (error) {
-        return isCancel(error) ? 'cancelled' : 'unavailable';
+export async function openCheckout(url) {
+    if (!isNativeApp()) {
+        window.location.href = url;
+        return 'redirected';
     }
+    const Browser = await nativePlugin('Browser');
+    /** @type {() => void} */
+    let finish;
+    const closed = new Promise((resolve) => { finish = () => resolve(undefined); });
+    const handle = await Browser.addListener('browserFinished', () => finish());
+    try {
+        await Browser.open({ url, presentationStyle: 'fullscreen' });
+        await closed;
+    } finally {
+        handle.remove();
+    }
+    return 'closed';
 }
 
 /**

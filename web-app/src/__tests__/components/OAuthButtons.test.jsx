@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import OAuthButtons, { ENABLED_PROVIDERS, visibleProviders } from '@/pages/login/OAuthButtons';
 import { isIosApp } from '@/lib/nativeApp';
@@ -31,5 +31,23 @@ describe('OAuthButtons', () => {
     isIosApp.mockReturnValue(true);
     render(<OAuthButtons onSelect={() => {}} label="Or continue with" />);
     expect(screen.queryByRole('button', { name: /Apple/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('OAuthButtons while a sign-in runs', () => {
+  it('ignores a second tap until the first sign-in has finished', async () => {
+    isIosApp.mockReturnValue(false);
+    let finish;
+    const onSelect = jest.fn(() => new Promise((resolve) => { finish = resolve; }));
+    render(<OAuthButtons onSelect={onSelect} label="Or continue with" />);
+    const google = screen.getByRole('button', { name: 'Google' });
+
+    fireEvent.click(google);
+    fireEvent.click(google);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish());
+    fireEvent.click(google);
+    expect(onSelect).toHaveBeenCalledTimes(2);
   });
 });

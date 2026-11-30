@@ -138,10 +138,11 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
                         </Link>
                     )}
 
-                    {actions.pay && !paidListingsHidden() && (
+                    {actions.pay && (
                         <Link to={createPageUrl(`Payment?id=${listing.id}`)} className="flex-1">
                             <Button size="sm" className="w-full h-9 text-sm font-medium bg-navy hover:bg-navy-dark">
-                                Pay {formatAud(LISTING_FEE_AUD)}
+                                {/* The iPhone app with paid listings switched off: codes only. */}
+                                {paidListingsHidden() ? 'Use a code' : `Pay ${formatAud(LISTING_FEE_AUD)}`}
                             </Button>
                         </Link>
                     )}

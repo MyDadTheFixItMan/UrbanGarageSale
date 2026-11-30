@@ -44,11 +44,12 @@ describe('ProfileListingCard', () => {
     expect(screen.getByRole('button', { name: /^Pay / })).toBeInTheDocument();
   });
 
-  it("hides paying in the iPhone app when the owner's switch is on", () => {
+  it("offers a free listing code instead of paying in the iPhone app when the owner's switch is on", () => {
     paidListingsHidden.mockReturnValue(true);
     renderCard({ status: 'draft', payment_status: 'pending' });
     expect(screen.queryByRole('button', { name: /^Pay / })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Edit/ })).toBeInTheDocument();
+    const useCode = screen.getByRole('button', { name: 'Use a code' });
+    expect(useCode.closest('a')).toHaveAttribute('href', '/Payment?id=sale-1');
     paidListingsHidden.mockReturnValue(false);
   });
 

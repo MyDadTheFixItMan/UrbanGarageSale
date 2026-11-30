@@ -6,8 +6,7 @@
     "url": "https://www.urbangaragesales.com.au",
     "allowNavigation": [
       "www.urbangaragesales.com.au",
-      "urbangaragesales.com.au",
-      "checkout.stripe.com"
+      "urbangaragesales.com.au"
     ],
     "errorPath": "offline.html"
   },
@@ -19,7 +18,10 @@
   "plugins": {
     "FirebaseAuthentication": {
       "skipNativeAuth": true,
-      "providers": ["google.com", "apple.com"]
+      "providers": [
+        "google.com",
+        "apple.com"
+      ]
     },
     "SplashScreen": {
       "launchShowDuration": 1500,
@@ -38,9 +40,12 @@
           }
         },
         "packageTraits": {
-          "@capacitor-firebase/authentication": ["Google"]
+          "@capacitor-firebase/authentication": [
+            "Google"
+          ]
         }
       }
     }
-  }
+  },
+  "loggingBehavior": "debug"
 }

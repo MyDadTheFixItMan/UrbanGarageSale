@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { firebase } from '@/api/firebaseClient';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { createPageUrl } from '../utils';
 import { formatAud } from '@/lib/format';
 import { LISTING_FEE_AUD } from '@/lib/pricing';
@@ -12,10 +12,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { PROMO_ROTATE_MS } from '@/lib/usePromotions';
-import { paidListingsHidden } from '@/lib/nativeApp';
+import { openCheckout, paidListingsHidden } from '@/lib/nativeApp';
 
 export default function Payment() {
     const queryClient = useQueryClient();
+    const navigate = useNavigate();
     const urlParams = new URLSearchParams(window.location.search);
     const saleId = urlParams.get('id');
     const sessionId = urlParams.get('session_id');
@@ -69,7 +70,14 @@ export default function Payment() {
             });
 
             if (result?.url) {
-                window.location.href = result.url;
+                // In the iPhone app Checkout opens over the app. Once it's closed, Stripe's webhook
+                // has marked the listing paid (or not), so show My Listings with fresh data.
+                if (await openCheckout(result.url) === 'closed') {
+                    setProcessingPayment(false);
+                    await queryClient.invalidateQueries({ queryKey: ['userListings'] });
+                    toast.success('Your listing shows as paid in My Listings once the payment goes through.');
+                    navigate(createPageUrl('Profile'));
+                }
             } else {
                 throw new Error('No checkout URL returned from server');
             }
@@ -287,7 +295,7 @@ export default function Payment() {
                             <AlertCircle className="w-4 h-4" />
                             <AlertDescription>
                                 {!sale
-                                    ? "We couldn't find this listing. Go back to My Listings and press Pay on the listing."
+                                    ? `We couldn't find this listing. Go back to My Listings and press ${payHidden ? 'Use a code' : 'Pay'} on the listing.`
                                     : payHidden
                                         ? 'Use a free listing code to publish this listing.'
                                         : 'Complete payment for your listing to get it approved.'}

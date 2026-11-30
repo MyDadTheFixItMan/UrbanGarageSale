@@ -4,11 +4,13 @@ import { Tag, Trash2 } from 'lucide-react';
 import { toast } from "sonner";
 import { firebase } from '@/api/firebaseClient';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Card, CardContent } from "@/components/ui/card";
 import ListingRow from './ListingRow';
 import ConfirmDeleteDialog from './ConfirmDialog';
 import { ADMIN_KEY, usePagedQuery, LoadMoreButton, ListLoading } from './usePagedQuery';
+import { TabHeader, FilterPills, EmptyState } from './adminUi';
+
+const FILTER_OPTIONS = [['all', 'All Listings'], ['active', 'Active'], ['draft', 'Drafts'], ['past', 'Past']];
 
 // Filter -> listing status queried (past listings are marked completed by the expireListings job),
 // and the stats total shown for it.
@@ -60,68 +62,55 @@ export default function ListingsTab({ stats }) {
 
     return (
         <Card>
-            <CardHeader>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <CardTitle>All Listings ({stats ? stats[total] : displayListings.length})</CardTitle>
-                    <div className="flex gap-2 items-center">
-                        <Select value={filter} onValueChange={(value) => { setFilter(value); setSelectedPast([]); }}>
-                            <SelectTrigger className="w-40" aria-label="Filter listings">
-                                <SelectValue placeholder="Select filter" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All Listings</SelectItem>
-                                <SelectItem value="active">Active</SelectItem>
-                                <SelectItem value="draft">Drafts</SelectItem>
-                                <SelectItem value="past">Past</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        {isPast && selectedPast.length > 0 && (
-                            <Button
-                                size="sm"
-                                variant="destructive"
-                                onClick={() => {
-                                    if (confirm(`Delete ${selectedPast.length} listing(s)?`)) {
-                                        deleteListingsMutation.mutate(selectedPast);
-                                    }
-                                }}
-                            >
-                                <Trash2 className="w-4 h-4 mr-2" />
-                                Delete ({selectedPast.length})
-                            </Button>
-                        )}
-                    </div>
-                </div>
-            </CardHeader>
-            <CardContent>
+            <TabHeader icon={Tag} title="All Listings" count={stats ? stats[total] : displayListings.length}>
+                <FilterPills
+                    label="Filter listings"
+                    value={filter}
+                    onChange={(value) => { setFilter(value); setSelectedPast([]); }}
+                    options={FILTER_OPTIONS}
+                />
+                {isPast && selectedPast.length > 0 && (
+                    <Button
+                        size="sm"
+                        variant="destructive"
+                        className="h-11 sm:h-9 bg-red-600 hover:bg-red-700"
+                        onClick={() => {
+                            if (confirm(`Delete ${selectedPast.length} listing(s)?`)) {
+                                deleteListingsMutation.mutate(selectedPast);
+                            }
+                        }}
+                    >
+                        <Trash2 className="w-4 h-4" />
+                        Delete ({selectedPast.length})
+                    </Button>
+                )}
+            </TabHeader>
+            <CardContent className="p-3 sm:p-5">
                 {paged.isLoading ? (
                     <ListLoading />
                 ) : displayListings.length === 0 ? (
-                    <div className="text-center py-12">
-                        <Tag className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                        <p className="text-slate-500">No listings found</p>
-                    </div>
+                    <EmptyState icon={Tag}>No listings found</EmptyState>
                 ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-2">
                         {displayListings.map((listing) => (
-                            <div key={listing.id} className="flex items-center gap-3">
-                                {isPast && (
-                                    <input
-                                        type="checkbox"
-                                        aria-label={`Select ${listing.title}`}
-                                        checked={selectedPast.includes(listing.id)}
-                                        onChange={(e) => toggleSelected(listing.id, e.target.checked)}
-                                        className="w-4 h-4 rounded border-slate-300"
-                                    />
+                            <ListingRow
+                                key={listing.id}
+                                listing={listing}
+                                adminTab="listings"
+                                onDelete={setListingToDelete}
+                                overrideStatus={isPast ? 'completed' : null}
+                                leading={isPast && (
+                                    <label className="-m-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center self-center">
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`Select ${listing.title}`}
+                                            checked={selectedPast.includes(listing.id)}
+                                            onChange={(e) => toggleSelected(listing.id, e.target.checked)}
+                                            className="w-5 h-5 rounded border-slate-300 accent-navy"
+                                        />
+                                    </label>
                                 )}
-                                <div className="flex-1">
-                                    <ListingRow
-                                        listing={listing}
-                                        adminTab="listings"
-                                        onDelete={setListingToDelete}
-                                        overrideStatus={isPast ? 'completed' : null}
-                                    />
-                                </div>
-                            </div>
+                            />
                         ))}
                         <LoadMoreButton paged={paged} />
                     </div>

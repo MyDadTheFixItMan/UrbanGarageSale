@@ -7,7 +7,7 @@ import { firebase } from '@/api/firebaseClient';
 import { AU_STATES } from '@/api/firebase/entities';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AU_DATE, AU_DATE_TIME } from '@/lib/format';
@@ -15,6 +15,7 @@ import { splitUsersByProfile, isFullPostcode } from './adminStats';
 import ConfirmDeleteDialog from './ConfirmDialog';
 import { UserDetailsDialog, ChangeRoleDialog } from './UserDialogs';
 import { ADMIN_KEY, usePagedQuery, LoadMoreButton, ListLoading } from './usePagedQuery';
+import { TabHeader, EmptyState, TAP } from './adminUi';
 
 export default function UsersTab({ currentUserEmail }) {
     const queryClient = useQueryClient();
@@ -78,96 +79,84 @@ export default function UsersTab({ currentUserEmail }) {
 
     return (
         <Card>
-            <CardHeader>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <CardTitle className="flex items-center gap-2">
-                        <Users className="w-5 h-5" />
-                        Registered Users ({filteredUsers.length}{paged.hasMore ? '+' : ''})
-                    </CardTitle>
-                    <div className="flex gap-2 flex-wrap">
-                        <Select value={stateFilter} onValueChange={setStateFilter}>
-                            <SelectTrigger className="w-32" aria-label="Filter users by state">
-                                <SelectValue placeholder="All States" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All States</SelectItem>
-                                {AU_STATES.map((s) => (
-                                    <SelectItem key={s} value={s}>{s}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <div className="relative">
-                            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <Input
-                                placeholder="Postcode..."
-                                aria-label="Filter users by postcode"
-                                inputMode="numeric"
-                                maxLength={4}
-                                value={postcodeFilter}
-                                onChange={(e) => setPostcodeFilter(e.target.value.trim())}
-                                className="pl-9 w-32"
-                            />
-                        </div>
-                        {incompleteUsers.length > 0 && (
-                            <Button
-                                onClick={() => cleanupMutation.mutate()}
-                                disabled={cleanupMutation.isPending}
-                                variant="destructive"
-                                size="sm"
-                                className="gap-2"
-                            >
-                                {cleanupMutation.isPending ? (
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                    <>
-                                        <X className="w-4 h-4" />
-                                        Cleanup {incompleteUsers.length} Incomplete User(s)
-                                    </>
-                                )}
-                            </Button>
-                        )}
-                    </div>
+            <TabHeader icon={Users} title="Registered Users" count={`${filteredUsers.length}${paged.hasMore ? '+' : ''}`}>
+                <Select value={stateFilter} onValueChange={setStateFilter}>
+                    <SelectTrigger className="h-11 sm:h-9 w-32 bg-white" aria-label="Filter users by state">
+                        <SelectValue placeholder="All States" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All States</SelectItem>
+                        {AU_STATES.map((s) => (
+                            <SelectItem key={s} value={s}>{s}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <div className="relative">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                    <Input
+                        placeholder="Postcode..."
+                        aria-label="Filter users by postcode"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={postcodeFilter}
+                        onChange={(e) => setPostcodeFilter(e.target.value.trim())}
+                        className="h-11 sm:h-9 pl-9 w-32 bg-white"
+                    />
                 </div>
-            </CardHeader>
-            <CardContent>
+                {incompleteUsers.length > 0 && (
+                    <Button
+                        onClick={() => cleanupMutation.mutate()}
+                        disabled={cleanupMutation.isPending}
+                        variant="outline"
+                        size="sm"
+                        className="h-11 sm:h-9 gap-2 text-red-700 border-red-200 hover:bg-red-50 hover:text-red-800"
+                    >
+                        {cleanupMutation.isPending ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                            <>
+                                <X className="w-4 h-4" />
+                                Cleanup {incompleteUsers.length} Incomplete User(s)
+                            </>
+                        )}
+                    </Button>
+                )}
+            </TabHeader>
+            <CardContent className="p-3 sm:p-5">
                 {paged.isLoading ? (
                     <ListLoading />
                 ) : filteredUsers.length === 0 ? (
-                    <div className="text-center py-8">
-                        <Users className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                        <p className="text-slate-500">No users found</p>
-                    </div>
+                    <EmptyState icon={Users}>No users found</EmptyState>
                 ) : (
-                    <div className="space-y-3">
+                    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
                         {filteredUsers.map((u) => (
-                            <div key={u.id} className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2">
-                                        <p className="font-medium text-navy truncate">
+                            <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 p-3 sm:grid-cols-[minmax(0,1fr)_14rem_auto] sm:gap-x-4 hover:bg-slate-50">
+                                <div className="min-w-0 col-start-1 row-start-1">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <p className="font-semibold text-navy truncate">
                                             {u.full_name || 'No name'}
                                         </p>
                                         {u.role === 'admin' && (
-                                            <Badge className="bg-purple-100 text-purple-700">Admin</Badge>
+                                            <Badge variant="outline" className="border-transparent bg-purple-100 text-purple-800">Admin</Badge>
                                         )}
                                     </div>
-                                    <p className="text-sm text-slate-500 truncate">{u.email}</p>
-                                    <div className="flex flex-wrap gap-2 mt-1 text-xs text-slate-400">
-                                        {u.state && <span>{u.state}</span>}
-                                        {u.postcode && <span>• {u.postcode}</span>}
-                                        {u.last_login && (
-                                            <span>• Last login: {format(parseISO(u.last_login), AU_DATE_TIME)}</span>
-                                        )}
-                                        {!u.last_login && u.created_date && (
-                                            <span>• Joined: {format(parseISO(u.created_date), AU_DATE)}</span>
-                                        )}
-                                    </div>
+                                    <p className="text-sm text-slate-600 truncate">{u.email}</p>
                                 </div>
-                                <div className="flex items-center gap-2 ml-4">
+                                <div className="col-start-1 row-start-2 flex flex-wrap gap-x-2 text-xs text-slate-600 sm:col-start-2 sm:row-start-1 sm:flex-col sm:gap-0">
+                                    <span>{[u.state, u.postcode].filter(Boolean).join(' • ')}</span>
+                                    {u.last_login && (
+                                        <span>Last login: {format(parseISO(u.last_login), AU_DATE_TIME)}</span>
+                                    )}
+                                    {!u.last_login && u.created_date && (
+                                        <span>Joined: {format(parseISO(u.created_date), AU_DATE)}</span>
+                                    )}
+                                </div>
+                                <div className="col-start-2 row-start-1 row-span-2 flex items-center gap-1.5 sm:gap-2 sm:col-start-3 sm:row-span-1">
                                     <Button
                                         size="sm"
                                         variant="outline"
                                         onClick={() => setSelectedUser(u)}
-                                        className="text-blue-600 border-blue-200 hover:bg-blue-50"
+                                        className={`${TAP} px-0 text-blue-700 border-blue-200 hover:bg-blue-50 hover:text-blue-800`}
                                         title="View user details"
                                         aria-label="View user details"
                                     >
@@ -177,7 +166,8 @@ export default function UsersTab({ currentUserEmail }) {
                                         size="sm"
                                         variant="outline"
                                         onClick={() => setUserToPromote(u)}
-                                        className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                                        className={`${TAP} px-0 text-purple-700 border-purple-200 hover:bg-purple-50 hover:text-purple-800`}
+                                        title="Change user role"
                                         aria-label="Change user role"
                                     >
                                         <ShieldCheck className="w-4 h-4" />
@@ -187,16 +177,17 @@ export default function UsersTab({ currentUserEmail }) {
                                             size="sm"
                                             variant="outline"
                                             onClick={() => setUserToDelete(u)}
-                                            className="text-red-600 border-red-200 hover:bg-red-50"
+                                            className={`${TAP} px-0 text-red-700 border-red-200 hover:bg-red-50 hover:text-red-800`}
+                                            title="Delete user"
                                             aria-label="Delete user"
                                         >
                                             <Trash2 className="w-4 h-4" />
                                         </Button>
                                     )}
                                 </div>
-                            </div>
+                            </li>
                         ))}
-                    </div>
+                    </ul>
                 )}
                 <LoadMoreButton paged={paged} />
             </CardContent>

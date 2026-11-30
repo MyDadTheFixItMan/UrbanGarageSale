@@ -2,12 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { DollarSign } from 'lucide-react';
 import { format } from 'date-fns';
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { firebase } from '@/api/firebaseClient';
 import { formatAud, AU_DATE } from '@/lib/format';
 import { toDate, matchPayments, filterPayments, paymentListingValues, paymentsSince } from './adminStats';
 import { usePagedQuery, LoadMoreButton, ListLoading } from './usePagedQuery';
+import { TabHeader, EmptyState } from './adminUi';
 
 // One page of payments, plus just the listings and payers those payments refer to.
 async function fetchPaymentsPage(since, cursor) {
@@ -22,9 +23,9 @@ async function fetchPaymentsPage(since, cursor) {
 function FilterSelect({ label, value, onChange, children }) {
     return (
         <div>
-            <label className="text-sm font-medium text-slate-700">{label}</label>
+            <p className="text-xs font-medium text-slate-600">{label}</p>
             <Select value={value} onValueChange={onChange}>
-                <SelectTrigger className="mt-1" aria-label={label}>
+                <SelectTrigger className="mt-1 h-11 sm:h-9 bg-white" aria-label={label}>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>{children}</SelectContent>
@@ -33,42 +34,51 @@ function FilterSelect({ label, value, onChange, children }) {
     );
 }
 
+// One payment as a row: amount, listing and payer; then date, place and status.
 function PaymentCard({ payment, sale, payer }) {
     const paidAt = toDate(payment.created_at);
+    const completed = payment.status === 'completed';
     return (
-        <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 hover:border-purple-200 transition">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <p className="font-semibold text-navy">{formatAud(payment.amount)}</p>
-                    <p className="text-sm text-slate-600 mt-1">{sale?.title || 'Unknown Listing'}</p>
-                    <p className="text-base font-medium text-slate-900 mt-2">{payer?.full_name || payment.user_email}</p>
+        <li className="p-3 sm:p-4 hover:bg-slate-50">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_8rem_8rem_6rem] md:items-center">
+                <div className="col-span-2 md:col-span-1 min-w-0">
+                    <div className="flex items-baseline justify-between gap-2 md:justify-start">
+                        <p className="text-lg font-bold text-navy">{formatAud(payment.amount)}</p>
+                        <Badge
+                            variant="outline"
+                            className={`md:hidden border-transparent ${completed ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'}`}
+                        >
+                            {payment.status}
+                        </Badge>
+                    </div>
+                    <p className="text-sm font-medium text-slate-800 truncate">{sale?.title || 'Unknown Listing'}</p>
+                    <p className="text-sm text-slate-600 truncate">{payer?.full_name || payment.user_email}</p>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                        <p className="text-slate-600 font-medium">Date Paid</p>
-                        <p className="text-slate-700">{paidAt ? format(paidAt, AU_DATE) : 'N/A'}</p>
-                        <p className="text-slate-600 text-xs">{paidAt ? format(paidAt, 'h:mm a') : 'N/A'}</p>
-                    </div>
-                    <div>
-                        <p className="text-slate-600 font-medium">Location</p>
-                        <p className="text-slate-700">{sale?.suburb || 'N/A'}</p>
-                        <p className="text-slate-600 text-xs">{sale?.state || 'N/A'}</p>
-                    </div>
+                <div className="text-sm">
+                    <p className="text-xs font-medium text-slate-600">Date Paid</p>
+                    <p className="text-slate-800">{paidAt ? format(paidAt, AU_DATE) : 'N/A'}</p>
+                    <p className="text-xs text-slate-600">{paidAt ? format(paidAt, 'h:mm a') : 'N/A'}</p>
+                </div>
+                <div className="text-sm">
+                    <p className="text-xs font-medium text-slate-600">Location</p>
+                    <p className="text-slate-800 truncate">{sale?.suburb || 'N/A'}</p>
+                    <p className="text-xs text-slate-600">{sale?.state || 'N/A'}</p>
+                </div>
+                <div className="hidden md:block md:text-right">
+                    <Badge
+                        variant="outline"
+                        className={`border-transparent ${completed ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'}`}
+                    >
+                        {payment.status}
+                    </Badge>
                 </div>
             </div>
-
-            <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-200">
-                <div className="text-xs text-slate-500">
-                    {payment.payment_method === 'free_code'
-                        ? `Free listing code: ${payment.free_listing_code}`
-                        : `Transaction ID: ${payment.transaction_id ?? ''}`}
-                </div>
-                <Badge className={payment.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}>
-                    {payment.status}
-                </Badge>
-            </div>
-        </div>
+            <p className="mt-2 text-xs text-slate-600 break-all">
+                {payment.payment_method === 'free_code'
+                    ? `Free listing code: ${payment.free_listing_code}`
+                    : `Transaction ID: ${payment.transaction_id ?? ''}`}
+            </p>
+        </li>
     );
 }
 
@@ -87,11 +97,9 @@ export default function PaymentsTab() {
 
     return (
         <Card>
-            <CardHeader>
-                <CardTitle>Payment History</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-4 border-b">
+            <TabHeader icon={DollarSign} title="Payment History" />
+            <CardContent className="p-3 sm:p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <FilterSelect label="Date Paid" value={dateFilter} onChange={setDateFilter}>
                         <SelectItem value="all">All Dates</SelectItem>
                         <SelectItem value="today">Today</SelectItem>
@@ -115,12 +123,9 @@ export default function PaymentsTab() {
                 {paged.isLoading ? (
                     <ListLoading />
                 ) : payments.length === 0 ? (
-                    <div className="text-center py-8">
-                        <DollarSign className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                        <p className="text-slate-500">No payments found</p>
-                    </div>
+                    <EmptyState icon={DollarSign}>No payments found</EmptyState>
                 ) : (
-                    <div className="space-y-3">
+                    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
                         {visible.map((payment) => (
                             <PaymentCard
                                 key={payment.id}
@@ -129,7 +134,7 @@ export default function PaymentsTab() {
                                 payer={matched[payment.id]?.user}
                             />
                         ))}
-                    </div>
+                    </ul>
                 )}
                 <LoadMoreButton paged={paged} />
             </CardContent>

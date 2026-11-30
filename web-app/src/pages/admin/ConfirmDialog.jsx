@@ -22,7 +22,7 @@ export default function ConfirmDeleteDialog({ open, onClose, title, description,
                     <p className="text-slate-600">
                         Are you sure you want to delete <strong>{itemName}</strong>?
                     </p>
-                    <p className="text-sm text-red-600">This action cannot be undone.</p>
+                    <p className="text-sm text-red-700">This action cannot be undone.</p>
                     <div className="flex gap-3">
                         <Button variant="outline" onClick={onClose} className="flex-1">
                             Cancel
@@ -30,7 +30,7 @@ export default function ConfirmDeleteDialog({ open, onClose, title, description,
                         <Button
                             onClick={onConfirm}
                             disabled={pending}
-                            className="flex-1 bg-red-500 hover:bg-red-600"
+                            className="flex-1 bg-red-600 hover:bg-red-700 text-white"
                         >
                             {pending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
                             Delete

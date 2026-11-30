@@ -49,11 +49,14 @@ Every other link (Facebook, WhatsApp, maps, email) opens in its own app or in Sa
 Checkout opens in a Safari sheet.
 
 Security: the native features only answer the website's own pages.
-[App/AppBridgeViewController.swift](ios/App/App/AppBridgeViewController.swift) drops any call
-that doesn't come from the main page of `https://www.urbangaragesales.com.au` (or the bare
-domain), so frames inside a page (reCAPTCHA, Stripe, ads) and other sites can't use them. Check it
-still works after any Capacitor update. Release builds have no web inspector and no Capacitor
-logging; Debug builds have both.
+[App/AppBridgeViewController.swift](ios/App/App/AppBridgeViewController.swift) (the app's only
+screen, from `Main.storyboard`) refuses any call that doesn't come from the main page of
+`https://www.urbangaragesales.com.au` (or the bare domain), so frames inside a page (reCAPTCHA,
+ads) and other sites can't use them. It checks both ways Capacitor takes calls: plugin messages
+and `prompt()` (Capacitor's synchronous calls, such as its cookie handling). If a Capacitor update
+stops these checks installing, the app stops at launch, so test every Capacitor update on
+TestFlight before release. Release builds have no web inspector and no Capacitor logging (both
+Capacitor defaults); Debug builds have both.
 
 ## What you need
 
@@ -225,10 +228,12 @@ Then in Xcode:
 
 Undecided. Selling listing fees through Stripe inside an iPhone app can break Apple's rule that
 digital purchases go through Apple's in-app purchase (guideline 3.1.1). Today the app works like
-the website: Stripe Checkout opens in a Safari sheet over the app. After paying, Stripe's return
-page loads in that sheet, where the seller isn't signed in (the sheet has Safari's cookies, not the
-app's), so it shows the sign-in page. The payment is still recorded by Stripe's webhook; the seller
-taps Done and lands on My Listings.
+the website: Stripe Checkout opens in a Safari sheet over the app. The seller isn't signed in
+inside that sheet (it has Safari's cookies, not the app's), so for app payments Stripe returns to
+a public page, `/app-payment-done`, that just says "Payment received" (or "Payment cancelled") and
+"Tap Done to return to the app". Stripe's webhook records the payment; tapping Done refreshes My
+Listings. The app asks for this by sending `app: true` to the `createStripeCheckout` function, so
+it needs that function deployed as well as the website.
 
 The switch `HIDE_PAID_LISTINGS_IN_IOS_APP` in
 [web-app/src/lib/nativeApp.js](../web-app/src/lib/nativeApp.js) (off now) hides buying a listing in

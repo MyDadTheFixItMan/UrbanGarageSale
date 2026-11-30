@@ -9,9 +9,11 @@ import { BrowserRouter as Router, Route, Routes, useLocation, useNavigate } from
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider } from '@/lib/AuthContext';
 import { Analytics } from '@vercel/analytics/react';
+import { PAGE_META } from '@/lib/seo/site';
 
 const { Pages, Layout, mainPage } = pagesConfig;
 const SuburbSales = lazy(() => import('./pages/SuburbSales'));
+const AppPaymentDone = lazy(() => import('./pages/AppPaymentDone'));
 const mainPageKey = mainPage ?? Object.keys(Pages)[0];
 const MainPage = mainPageKey ? Pages[mainPageKey] : <></>;
 
@@ -68,6 +70,9 @@ const AuthenticatedApp = () => {
             <SuburbSales />
           </LayoutWrapper>
         } />
+        {/* Stripe's return page for payments started in the iPhone app. No header: it shows in a
+            Safari sheet over the app. */}
+        <Route path={PAGE_META.AppPaymentDone.path} element={<AppPaymentDone />} />
         <Route path="*" element={<PageNotFound />} />
       </Routes>
     </Suspense>

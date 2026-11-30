@@ -7,7 +7,7 @@ import { createPageUrl } from '../utils';
 import { formatAud } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/listings';
 import { LISTING_FEE_AUD } from '@/lib/pricing';
-import { openCheckout, paidListingsHidden } from '@/lib/nativeApp';
+import { isNativeApp, openCheckout, paidListingsHidden } from '@/lib/nativeApp';
 import { Loader2, Save, Send, Plus } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -41,7 +41,8 @@ async function startCheckout(saleId) {
     }
     try {
         toast.success('Redirecting to payment...');
-        const result = await firebase.functions.invoke('createStripeCheckout', { saleId });
+        // In the iPhone app Stripe returns to a page that needs no sign-in (AppPaymentDone).
+        const result = await firebase.functions.invoke('createStripeCheckout', isNativeApp() ? { saleId, app: true } : { saleId });
         if (!result.url) throw new Error('No checkout URL returned');
         if (await openCheckout(result.url) === 'redirected') return true;
         toast.success('Your listing shows as paid in My Listings once the payment goes through.');

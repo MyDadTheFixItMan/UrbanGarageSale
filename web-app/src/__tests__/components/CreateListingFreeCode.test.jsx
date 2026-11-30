@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { firebase } from '@/api/firebaseClient';
 import { toast } from 'sonner';
 import CreateListing from '@/pages/CreateListing';
-import { openCheckout, paidListingsHidden } from '@/lib/nativeApp';
+import { isNativeApp, openCheckout, paidListingsHidden } from '@/lib/nativeApp';
 
 jest.mock('@/api/firebaseClient', () => ({
   firebase: {
@@ -27,7 +27,7 @@ jest.mock('@/api/firebaseClient', () => ({
   },
 }));
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
-jest.mock('@/lib/nativeApp', () => ({ paidListingsHidden: jest.fn(() => false), openCheckout: jest.fn() }));
+jest.mock('@/lib/nativeApp', () => ({ paidListingsHidden: jest.fn(() => false), openCheckout: jest.fn(), isNativeApp: jest.fn(() => false) }));
 jest.mock('@/components/GooglePlacesAutocomplete', () => function MockAutocomplete({ id, value, disabled }) {
   return <input id={id} defaultValue={value} disabled={disabled} />;
 });
@@ -186,10 +186,12 @@ describe('paying for a listing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Publish my Sale' }));
 
     await waitFor(() => expect(openCheckout).toHaveBeenCalledWith('https://checkout.stripe.com/x'));
+    expect(firebase.functions.invoke).toHaveBeenCalledWith('createStripeCheckout', { saleId: 'sale-1' });
     expect(toast.success).not.toHaveBeenCalledWith(expect.stringMatching(/shows as paid in My Listings/));
   });
 
   it('refreshes and goes to My Listings once Checkout is closed in the app', async () => {
+    isNativeApp.mockReturnValue(true);
     firebase.functions.invoke.mockResolvedValue({ url: 'https://checkout.stripe.com/x' });
     openCheckout.mockResolvedValue('closed');
     await openDraft();
@@ -197,6 +199,7 @@ describe('paying for a listing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Publish my Sale' }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/shows as paid in My Listings/)));
-    expect(firebase.functions.invoke).toHaveBeenCalledWith('createStripeCheckout', { saleId: 'sale-1' });
+    expect(firebase.functions.invoke).toHaveBeenCalledWith('createStripeCheckout', { saleId: 'sale-1', app: true });
+    isNativeApp.mockReturnValue(false);
   });
 });

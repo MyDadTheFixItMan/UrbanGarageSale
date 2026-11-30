@@ -342,8 +342,31 @@ function recentlySignedIn(token, windowSeconds, nowMs = Date.now()) {
     return age >= -60 && age <= windowSeconds;
 }
 
+// Where Stripe Checkout sends the seller back to. On the website: the Payment page, which checks
+// the payment, or the listing's edit page if they cancel. In the iPhone app Checkout opens in a
+// Safari sheet where the seller isn't signed in, so it goes to a public page that only says to tap
+// Done (/app-payment-done); the webhook records the payment. `app` must be exactly true.
+/**
+ * @param {string} appUrl the website's address
+ * @param {string} saleId
+ * @param {boolean} [app]
+ */
+function checkoutReturnUrls(appUrl, saleId, app = false) {
+    if (app === true) {
+        return {
+            success_url: `${appUrl}/app-payment-done?status=success`,
+            cancel_url: `${appUrl}/app-payment-done?status=cancel`,
+        };
+    }
+    return {
+        success_url: `${appUrl}/Payment?id=${saleId}&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${appUrl}/CreateListing?edit=${saleId}`,
+    };
+}
+
 module.exports = {
     isDocId,
+    checkoutReturnUrls,
     recentlySignedIn,
     isRole,
     escapeHtml,

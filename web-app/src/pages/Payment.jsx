@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { PROMO_ROTATE_MS } from '@/lib/usePromotions';
-import { openCheckout, paidListingsHidden } from '@/lib/nativeApp';
+import { isNativeApp, openCheckout, paidListingsHidden } from '@/lib/nativeApp';
 
 export default function Payment() {
     const queryClient = useQueryClient();
@@ -67,6 +67,8 @@ export default function Payment() {
             const result = await firebase.functions.invoke('createStripeCheckout', {
                 saleId: saleId,
                 saleTitle: sale?.title || 'Garage Sale Listing',
+                // In the iPhone app Stripe returns to a page that needs no sign-in (AppPaymentDone).
+                ...(isNativeApp() ? { app: true } : {}),
             });
 
             if (result?.url) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Tag, Trash2 } from 'lucide-react';
 import { toast } from "sonner";
@@ -21,10 +21,17 @@ const FILTERS = {
     past: { status: 'completed', total: 'completedListings' },
 };
 
-export default function ListingsTab({ stats }) {
+// `filter`/`onFilterChange` let the dashboard open the tab on a filter (e.g. from its Active
+// Listings tile); without them the tab keeps its own.
+export default function ListingsTab({ stats, filter: shownFilter, onFilterChange }) {
     const queryClient = useQueryClient();
-    const [filter, setFilter] = useState('all');
+    const [ownFilter, setOwnFilter] = useState('all');
+    const filter = shownFilter ?? ownFilter;
+    const setFilter = onFilterChange ?? setOwnFilter;
     const [selectedPast, setSelectedPast] = useState([]);
+    // A selection only applies to the Past list it was made on (the filter can also change from
+    // the dashboard's tiles).
+    useEffect(() => { setSelectedPast([]); }, [filter]);
     const [listingToDelete, setListingToDelete] = useState(null);
     const { status, total } = FILTERS[filter];
     const paged = usePagedQuery(['listings', filter], (cursor) => firebase.entities.GarageSale.page({ status, cursor }));

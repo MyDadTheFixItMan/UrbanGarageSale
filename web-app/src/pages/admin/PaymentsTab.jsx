@@ -82,8 +82,12 @@ function PaymentCard({ payment, sale, payer }) {
     );
 }
 
-export default function PaymentsTab() {
-    const [dateFilter, setDateFilter] = useState('all');
+// `dateFilter`/`onDateFilterChange` let the dashboard open the tab on a date range (e.g. from its
+// Monthly Revenue tile); without them the tab keeps its own.
+export default function PaymentsTab({ dateFilter: shownDateFilter, onDateFilterChange } = {}) {
+    const [ownDateFilter, setOwnDateFilter] = useState('all');
+    const dateFilter = shownDateFilter ?? ownDateFilter;
+    const setDateFilter = onDateFilterChange ?? setOwnDateFilter;
     const [suburbFilter, setSuburbFilter] = useState('all');
     const [stateFilter, setStateFilter] = useState('all');
 
@@ -103,6 +107,7 @@ export default function PaymentsTab() {
                     <FilterSelect label="Date Paid" value={dateFilter} onChange={setDateFilter}>
                         <SelectItem value="all">All Dates</SelectItem>
                         <SelectItem value="today">Today</SelectItem>
+                        <SelectItem value="thisMonth">This Month</SelectItem>
                         <SelectItem value="week">Last 7 Days</SelectItem>
                         <SelectItem value="month">Last 30 Days</SelectItem>
                     </FilterSelect>

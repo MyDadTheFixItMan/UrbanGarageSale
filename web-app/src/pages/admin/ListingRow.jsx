@@ -122,7 +122,7 @@ export default function ListingRow({ listing, adminTab, overrideStatus = null, o
                         aria-label="Delete listing"
                         title="Delete listing"
                     >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </Button>
                 )}
                 <Button
@@ -133,7 +133,7 @@ export default function ListingRow({ listing, adminTab, overrideStatus = null, o
                     aria-label="View listing details"
                     title="View listing details"
                 >
-                    <Eye className="w-4 h-4" />
+                    <Eye className="w-4 h-4" aria-hidden="true" />
                 </Button>
             </div>
         </div>

@@ -143,7 +143,7 @@ export default function UsersTab({ currentUserEmail }) {
                                     <p className="text-sm text-slate-600 truncate">{u.email}</p>
                                 </div>
                                 <div className="col-start-1 row-start-2 flex flex-wrap gap-x-2 text-xs text-slate-600 sm:col-start-2 sm:row-start-1 sm:flex-col sm:gap-0">
-                                    <span>{[u.state, u.postcode].filter(Boolean).join(' • ')}</span>
+                                    {(u.state || u.postcode) && <span>{[u.state, u.postcode].filter(Boolean).join(' • ')}</span>}
                                     {u.last_login && (
                                         <span>Last login: {format(parseISO(u.last_login), AU_DATE_TIME)}</span>
                                     )}
@@ -160,7 +160,7 @@ export default function UsersTab({ currentUserEmail }) {
                                         title="View user details"
                                         aria-label="View user details"
                                     >
-                                        <Eye className="w-4 h-4" />
+                                        <Eye className="w-4 h-4" aria-hidden="true" />
                                     </Button>
                                     <Button
                                         size="sm"
@@ -170,7 +170,7 @@ export default function UsersTab({ currentUserEmail }) {
                                         title="Change user role"
                                         aria-label="Change user role"
                                     >
-                                        <ShieldCheck className="w-4 h-4" />
+                                        <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                                     </Button>
                                     {u.email !== currentUserEmail && (
                                         <Button
@@ -181,7 +181,7 @@ export default function UsersTab({ currentUserEmail }) {
                                             title="Delete user"
                                             aria-label="Delete user"
                                         >
-                                            <Trash2 className="w-4 h-4" />
+                                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                                         </Button>
                                     )}
                                 </div>

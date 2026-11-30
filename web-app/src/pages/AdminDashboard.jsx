@@ -49,7 +49,7 @@ function SummaryTile({ title, value, sub, icon: Icon, alert = false, onClick }) 
                 <Icon className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 ${alert ? 'text-brand-orange-dark' : 'text-slate-400 group-hover:text-navy'}`} aria-hidden="true" />
             </div>
             <p className={`mt-1 text-2xl sm:text-3xl font-bold ${alert ? 'text-brand-orange-darker' : 'text-navy'}`}>{value}</p>
-            {sub && <p className="text-xs text-slate-600 mt-0.5 truncate">{sub}</p>}
+            {sub && <p className="text-xs text-slate-600 mt-0.5">{sub}</p>}
         </button>
     );
 }
@@ -138,6 +138,8 @@ export default function AdminDashboard() {
         const tab = new URLSearchParams(window.location.search).get('tab');
         return ADMIN_TABS.includes(tab) ? tab : 'pending';
     });
+    const [listingsFilter, setListingsFilter] = useState('all');
+    const [paymentsDateFilter, setPaymentsDateFilter] = useState('all');
     const tabsRef = useRef(null);
     const tabListRef = useRef(null);
     const [ribbonRef, ribbonHeight] = useElementHeight();
@@ -149,10 +151,19 @@ export default function AdminDashboard() {
         url.searchParams.set('tab', tab);
         window.history.replaceState(window.history.state, '', url);
     };
+    // A missing or unknown ?tab= is replaced with the tab actually showing.
+    useEffect(() => {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('tab') === activeTab) return;
+        url.searchParams.set('tab', activeTab);
+        window.history.replaceState(window.history.state, '', url);
+        // Only on arrival; changeTab keeps it in step after that.
+    }, []);
     // From a summary tile: open the tab and bring it into view.
     const openTab = (tab) => {
         changeTab(tab);
-        requestAnimationFrame(() => tabsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        requestAnimationFrame(() => tabsRef.current?.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }));
     };
 
     const { data: allPromotions = [] } = useQuery({
@@ -256,24 +267,25 @@ export default function AdminDashboard() {
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-2 sm:mb-4">
                     <SummaryTile title="Pending Approval" value={statValue(pendingCount)} icon={Clock} alert={pendingCount > 0} onClick={() => openTab('pending')} />
                     <SummaryTile title="Unread Messages" value={statValue(unreadCount)} icon={Mail} alert={unreadCount > 0} onClick={() => openTab('messages')} />
-                    <SummaryTile title="Active Listings" value={statValue(stats?.activeListings)} icon={Tag} onClick={() => openTab('listings')} />
+                    <SummaryTile title="Active Listings" value={statValue(stats?.activeListings)} icon={Tag} onClick={() => { setListingsFilter('active'); openTab('listings'); }} />
                     <SummaryTile
                         title="Monthly Revenue"
                         value={statValue(stats?.monthlyRevenue, formatAud)}
-                        sub={stats ? `Total Revenue ${formatAud(stats.totalRevenue)}` : null}
+                        sub={stats ? `Total ${formatAud(stats.totalRevenue)}` : null}
                         icon={TrendingUp}
-                        onClick={() => openTab('payments')}
+                        onClick={() => { setPaymentsDateFilter('thisMonth'); openTab('payments'); }}
                     />
                 </div>
 
                 <Tabs value={activeTab} onValueChange={changeTab}>
-                    {/* Stays on screen while scrolling, just under the site header and ribbon. */}
+                    {/* From tablet width up, stays on screen while scrolling, just under the site header
+                        and ribbon. Not on phones, where the header and bottom bar already take room. */}
                     <div
                         ref={tabsRef}
-                        className="sticky z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-2 bg-brand-cream/95 backdrop-blur"
+                        className="md:sticky z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-2 bg-brand-cream/95 backdrop-blur"
                         style={{ top: stickyTop, scrollMarginTop: stickyTop }}
                     >
-                        <TabsList ref={tabListRef} className="relative h-auto bg-white border border-slate-200 shadow-sm rounded-xl p-1 w-full justify-start gap-1 overflow-x-auto">
+                        <TabsList ref={tabListRef} className="relative h-auto bg-white border border-slate-200 shadow-sm rounded-xl p-1 w-full justify-start gap-1 overflow-x-auto md:flex-wrap md:overflow-visible">
                             {TAB_LIST.map(({ value, label, short, icon: Icon }) => (
                                 <TabsTrigger
                                     key={value}
@@ -303,13 +315,13 @@ export default function AdminDashboard() {
                             <MessagesTab currentUserEmail={user.email} />
                         </TabsContent>
                         <TabsContent value="listings" className="mt-0 space-y-4">
-                            <ListingsTab stats={stats} />
+                            <ListingsTab stats={stats} filter={listingsFilter} onFilterChange={setListingsFilter} />
                         </TabsContent>
                         <TabsContent value="users" className="mt-0 space-y-4">
                             <UsersTab currentUserEmail={user.email} />
                         </TabsContent>
                         <TabsContent value="payments" className="mt-0 space-y-4">
-                            <PaymentsTab />
+                            <PaymentsTab dateFilter={paymentsDateFilter} onDateFilterChange={setPaymentsDateFilter} />
                         </TabsContent>
                         <TabsContent value="analytics" className="mt-0 space-y-4">
                             <AnalyticsTab stats={stats} />

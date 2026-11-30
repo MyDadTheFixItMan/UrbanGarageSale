@@ -110,7 +110,7 @@ export default function MessagesTab({ currentUserEmail }) {
                             return (
                                 <article
                                     key={message.id}
-                                    className={`rounded-xl border bg-white p-3 sm:p-4 space-y-3 ${unread ? 'border-blue-200 border-l-4 border-l-blue-600 bg-blue-50/40' : 'border-slate-200'}`}
+                                    className={`rounded-xl border p-3 sm:p-4 space-y-3 ${unread ? 'border-blue-200 border-l-4 border-l-blue-600 bg-blue-50/40' : 'border-slate-200 bg-white'}`}
                                 >
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="min-w-0">

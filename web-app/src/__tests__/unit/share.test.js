@@ -36,7 +36,7 @@ const setNavigator = (key, value) => Object.defineProperty(navigator, key, { val
 describe('listingShareUrl', () => {
   it('links to the listing page, tagged with how it was shared', () => {
     expect(listingShareUrl(SITE, 'sale-1', SHARE_CHANNELS.WHATSAPP))
-      .toBe(`${SITE}/ListingDetails?id=sale-1&utm_source=whatsapp&utm_medium=share`);
+      .toBe(`${SITE}/ListingDetails?id=sale-1&utm_source=whatsapp&utm_medium=referral&utm_campaign=listing-share`);
   });
 
   it('leaves the tags off without a channel, and encodes the ID', () => {

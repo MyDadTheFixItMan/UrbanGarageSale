@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { firebase, startAppCheckWhenIdle } from '@/api/firebaseClient';
+import { reportSignupSource } from '@/lib/signupSource';
 
 const AuthContext = createContext();
 
@@ -18,6 +19,7 @@ export const AuthProvider = ({ children }) => {
       if (authUser) {
         // Signed-in people use the API and callable functions, so get App Check ready.
         startAppCheckWhenIdle();
+        reportSignupSource(authUser.uid);
         try {
           const userData = await firebase.auth.me();
           setUser(userData);

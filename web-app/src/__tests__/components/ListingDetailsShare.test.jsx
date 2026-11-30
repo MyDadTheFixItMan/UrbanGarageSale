@@ -82,7 +82,7 @@ describe('ListingDetails sharing', () => {
     expect(navigator.share).toHaveBeenCalledWith({
       title: 'Big sale',
       text: expect.stringContaining('Garage Sale in Ocean Grove VIC'),
-      url: 'http://localhost/ListingDetails?id=sale-1&utm_source=share_sheet&utm_medium=share',
+      url: 'http://localhost/ListingDetails?id=sale-1&utm_source=share_sheet&utm_medium=referral&utm_campaign=listing-share',
     });
     expect(screen.queryByText('Share this sale')).not.toBeInTheDocument();
   });

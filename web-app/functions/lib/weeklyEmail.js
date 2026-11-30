@@ -51,6 +51,10 @@ function salesNear(listings, area, radiusKm = WEEKLY_RADIUS_KM) {
 }
 
 // A new unsubscribe token: random, so a link can't be guessed or made from a user ID.
+// Links in the weekly email are tagged (marketing brief's convention) so the visits and sign-ups
+// it brings back are counted by the marketing department.
+const WEEKLY_EMAIL_UTM = 'utm_source=weekly_email&utm_medium=email&utm_campaign=retention-weekly';
+
 const newUnsubscribeToken = () => crypto.randomBytes(24).toString('base64url');
 
 // True if `given` matches the user's saved token. Compared in constant time.
@@ -105,7 +109,7 @@ function distanceText(km) {
 // Tables and padded cells rather than margins, so Outlook lays it out too.
 function saleCard(listing, site) {
     const c = EMAIL_COLOURS;
-    const url = `${site}/ListingDetails?id=${encodeURIComponent(listing.id)}`;
+    const url = `${site}/ListingDetails?id=${encodeURIComponent(listing.id)}&${WEEKLY_EMAIL_UTM}`;
     const photo = coverPhoto(listing);
     const photoCell = photo
         ? `<td width="96" valign="top" style="width:96px;padding:0 14px 0 0;"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(photo)}" width="96" height="96" alt="" style="display:block;border:0;width:96px;height:96px;object-fit:cover;border-radius:8px;"></a></td>`
@@ -153,7 +157,7 @@ function weeklySalesEmailHtml({ fullName, suburb, sales, siteUrl, unsubscribeUrl
             ...shown.map((listing) => saleCard(listing, site)),
             more,
         ].join('\n'),
-        button: { label: 'Find more sales near you', url: site },
+        button: { label: 'Find more sales near you', url: `${site}/?${WEEKLY_EMAIL_UTM}` },
         note: `You received this email because you have an Urban Garage Sales account. ${emailLink('Unsubscribe from these weekly emails', unsubscribeUrl)}, or turn them off on your ${emailLink('profile', `${site}/Profile`)}.`,
     });
 }

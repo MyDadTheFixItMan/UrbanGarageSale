@@ -79,6 +79,7 @@ export default function Privacy() {
                                     <li>Stripe account status if you enable card payments (Stripe collects identity and bank details directly for its own verification).</li>
                                     <li>Messages you send us through the contact form.</li>
                                     <li>Technical data such as IP address, device type and cookies.</li>
+                                    <li>Which link or campaign first brought you to the site (for example one of our Facebook posts), recorded when you create an account.</li>
                                 </ul>
                             </div>
 
@@ -91,6 +92,7 @@ export default function Privacy() {
                                     <li>process listing fees and Urban Pay card payments;</li>
                                     <li>respond to your enquiries and send service emails (such as listing approvals);</li>
                                     <li>send a weekly email of garage sales within 25 km of your address, which you can turn off at any time from your profile or with the unsubscribe link in the email;</li>
+                                    <li>work out which of our marketing brings people to the site, using totals of registrations and listings by suburb rather than anyone's name or contact details;</li>
                                     <li>prevent misuse of the platform and meet our legal obligations.</li>
                                 </ul>
                                 <p className="mt-2">If you do not provide this information, we may not be able to create your account or publish your listing.</p>
@@ -103,7 +105,7 @@ export default function Privacy() {
                                     <li><strong>Google (Firebase and Google Maps)</strong> – account login, data storage, photo storage and address lookup;</li>
                                     <li><strong>Stripe</strong> – listing fee and card payment processing, and seller account verification;</li>
                                     <li><strong>Twilio SendGrid</strong> – sending service emails;</li>
-                                    <li><strong>Anthropic (Claude)</strong> – automatically checking the text and photos of listings against our Listing Rules before they go live;</li>
+                                    <li><strong>Anthropic (Claude)</strong> – automatically checking the text and photos of listings against our Listing Rules before they go live, and planning our marketing from totals of registrations and listings by suburb (no names, contact details or street addresses are sent for this);</li>
                                     <li><strong>Vercel</strong> – hosting our payment services.</li>
                                 </ul>
                                 <p className="mt-2">Listing details you choose to publish (including the sale address) are visible to the public.</p>
@@ -124,7 +126,7 @@ export default function Privacy() {
                                 </ul>
                                 <p className="mt-2">You can delete your account yourself at any time from your Profile (Delete my account).</p>
                                 <p className="mt-2">Photos of a finished sale are deleted one week after the sale ends.</p>
-                                <p className="mt-2">When an account is deleted we remove the profile, listings, saved listings, sales records and contact messages. Payment records are kept in de-identified form where we are required to keep financial records by law.</p>
+                                <p className="mt-2">When an account is deleted we remove the profile, listings, saved listings, sales records, contact messages and the record of which link brought you to the site. Payment records are kept in de-identified form where we are required to keep financial records by law.</p>
                             </div>
 
                             <div>

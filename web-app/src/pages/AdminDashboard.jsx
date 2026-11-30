@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { firebase } from '@/api/firebaseClient';
 import { useQuery } from '@tanstack/react-query';
 import { Shield, Loader2, Tag, DollarSign, TrendingUp, Clock } from 'lucide-react';
@@ -20,6 +20,9 @@ import FreeListingCard from './admin/FreeListingCard';
 import FreeListingCodesCard from './admin/FreeListingCodesCard';
 import MessagesTab from './admin/MessagesTab';
 import { PROMO_ROTATE_MS } from '@/lib/usePromotions';
+
+// The AI marketing department's tab, loaded only when opened.
+const MarketingTab = lazy(() => import('./admin/marketing/MarketingTab'));
 
 function StatCard({ title, value, icon: Icon, color = "bg-navy" }) {
     return (
@@ -200,6 +203,7 @@ export default function AdminDashboard() {
                                 <span className="sm:hidden">Msgs</span>
                                 {unreadCount > 0 && <Badge className="bg-blue-500 text-white text-xs">{unreadCount}</Badge>}
                             </TabsTrigger>
+                            <TabsTrigger value="marketing" className="text-xs md:text-sm whitespace-nowrap">Marketing</TabsTrigger>
                             <TabsTrigger value="settings" className="text-xs md:text-sm whitespace-nowrap">Settings</TabsTrigger>
                         </TabsList>
 
@@ -235,6 +239,13 @@ export default function AdminDashboard() {
                                     <FreeListingCodesCard />
                                 </TabsContent>
                             </Tabs>
+                        </TabsContent>
+                        <TabsContent value="marketing" className="space-y-4">
+                            {activeTab === 'marketing' && (
+                                <Suspense fallback={<div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-navy" /></div>}>
+                                    <MarketingTab />
+                                </Suspense>
+                            )}
                         </TabsContent>
                         <TabsContent value="messages" className="space-y-4">
                             <MessagesTab currentUserEmail={user.email} />

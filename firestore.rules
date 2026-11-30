@@ -431,6 +431,15 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ---------- AI marketing department ----------
+    // Reports, figures, social posts and approvals (web-app/functions/lib/marketing/service.js).
+    // Admins read it on the Marketing tab; every write, approvals included, goes through Cloud
+    // Functions, so a browser can't approve or change a post directly.
+    match /marketing/{document=**} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // oauth_states, auditLog, rateLimits, terminalLocations and anything not listed above: no client access
     // (Admin SDK only).
   }

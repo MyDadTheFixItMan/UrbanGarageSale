@@ -12,6 +12,8 @@ Live at **https://www.urbangaragesales.com.au**.
 | `api/` | Serverless API for Urban Pay, Stripe Connect and 2FA (`api/_shared/` holds shared helpers) | Vercel project `urban-garage-sale` |
 | `public/` | Holding page for the API domain | Vercel project `urban-garage-sale` |
 | `lib/`, `android/`, `ios/`, … | Flutter mobile app (Urban Pay, Tap to Pay) | App stores |
+| `android-twa/` | Shoppers' Android app (opens the website) | Google Play |
+| `ios-app/` | Shoppers' iPhone app (Capacitor, opens the website) – see [ios-app/README.md](ios-app/README.md) | App Store |
 | `firestore.rules`, `storage.rules` | Database and file storage security rules | Firebase |
 | `scripts/` | Admin maintenance scripts (run locally) | — |
 | `docs/` | Deployment guide and process documents | — |

@@ -18,6 +18,7 @@ test/
 tests/
 android/
 ios/
+ios-app/
 linux/
 macos/
 windows/

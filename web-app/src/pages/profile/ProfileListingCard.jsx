@@ -23,6 +23,7 @@ import { coverImage } from '@/lib/listings';
 import ListingPlaceholder from '@/components/listings/ListingPlaceholder';
 import PrintSaleTagsDialog from '@/components/listings/PrintSaleTagsDialog';
 import { listingPath } from '@/lib/seo/site';
+import { paidListingsHidden } from '@/lib/nativeApp';
 
 const statusConfig = {
     draft: { label: 'Draft', color: 'bg-slate-100 text-slate-700' },
@@ -137,7 +138,7 @@ export default function ProfileListingCard({ listing, edit, onDelete, onPrint, o
                         </Link>
                     )}
 
-                    {actions.pay && (
+                    {actions.pay && !paidListingsHidden() && (
                         <Link to={createPageUrl(`Payment?id=${listing.id}`)} className="flex-1">
                             <Button size="sm" className="w-full h-9 text-sm font-medium bg-navy hover:bg-navy-dark">
                                 Pay {formatAud(LISTING_FEE_AUD)}

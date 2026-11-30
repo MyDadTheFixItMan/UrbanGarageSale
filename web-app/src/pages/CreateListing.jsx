@@ -7,6 +7,7 @@ import { createPageUrl } from '../utils';
 import { formatAud } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/listings';
 import { LISTING_FEE_AUD } from '@/lib/pricing';
+import { paidListingsHidden } from '@/lib/nativeApp';
 import { Loader2, Save, Send, Plus } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -248,6 +249,10 @@ export default function CreateListing() {
                     toast.error(`${error.message} Your listing is saved: press Pay on it in My Listings to pay or use a code.`);
                     goToProfile();
                 }
+            } else if (paidListingsHidden()) {
+                // Can't happen (the button is hidden), but never start a purchase in the app then.
+                toast.success('Listing saved');
+                goToProfile();
             } else {
                 // Retrying here would save the listing a second time, so a failed start goes to the profile.
                 if (!(await startCheckout(id))) goToProfile();
@@ -263,9 +268,14 @@ export default function CreateListing() {
     // A free period needs no code, so an applied code is kept for another listing.
     const codeToUse = !isActiveEdit && !freePeriod ? freeCode : null;
     const publishFree = freePeriod || Boolean(codeToUse);
+    // The owner's switch for the iPhone app (lib/nativeApp.js): paid listings can't be bought there,
+    // so only free ones (free period or code) can be published; drafts still save.
+    const payHidden = paidListingsHidden();
+    const canPublish = isActiveEdit || publishFree || !payHidden;
 
     const handleSubmit = (asDraft) => {
         if (saving.current) return;
+        if (!asDraft && !canPublish) return;
         const problem = listingFormProblem(formData, { datesLocked: isActiveEdit, asDraft });
         if (problem) {
             toast.error(problem);
@@ -360,7 +370,7 @@ export default function CreateListing() {
                 )}
 
                 {/* Pricing Info */}
-                {!isActiveEdit && (
+                {!isActiveEdit && !payHidden && (
                     <Alert className="mb-6 border-brand-orange/30 bg-brand-orange/10">
                         <AlertDescription className="text-navy text-center">
                             Listings are <strong>{formatAud(LISTING_FEE_AUD).replace(/\.00$/, '')}</strong> (incl. GST) to publish. Drafts are kept for 2 days then deleted.
@@ -399,25 +409,27 @@ export default function CreateListing() {
                                 Save as Draft
                             </Button>
                         )}
-                        <Button
-                            onClick={() => handleSubmit(false)}
-                            disabled={createMutation.isPending}
-                            className={`flex-1 h-12 gap-2 ${publishFree ? 'bg-green-600 hover:bg-green-700' : 'bg-navy hover:bg-navy-dark'}`}
-                        >
-                            {createMutation.isPending ? (
-                                <Loader2 className="w-5 h-5 animate-spin" />
-                            ) : isActiveEdit ? (
-                                <>
-                                    <Save className="w-5 h-5" />
-                                    {needsReapproval ? 'Send for Approval' : 'Save Changes'}
-                                </>
-                            ) : (
-                                <>
-                                    <Send className="w-5 h-5" />
-                                    {publishFree ? 'Publish FREE' : 'Publish my Sale'}
-                                </>
-                            )}
-                        </Button>
+                        {canPublish && (
+                            <Button
+                                onClick={() => handleSubmit(false)}
+                                disabled={createMutation.isPending}
+                                className={`flex-1 h-12 gap-2 ${publishFree ? 'bg-green-600 hover:bg-green-700' : 'bg-navy hover:bg-navy-dark'}`}
+                            >
+                                {createMutation.isPending ? (
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                ) : isActiveEdit ? (
+                                    <>
+                                        <Save className="w-5 h-5" />
+                                        {needsReapproval ? 'Send for Approval' : 'Save Changes'}
+                                    </>
+                                ) : (
+                                    <>
+                                        <Send className="w-5 h-5" />
+                                        {publishFree ? 'Publish FREE' : 'Publish my Sale'}
+                                    </>
+                                )}
+                            </Button>
+                        )}
                     </div>
                 </div>
             </div>

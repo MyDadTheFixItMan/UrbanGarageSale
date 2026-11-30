@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { firebase } from '@/api/firebaseClient';
 import { toast } from 'sonner';
 import CreateListing from '@/pages/CreateListing';
+import { paidListingsHidden } from '@/lib/nativeApp';
 
 jest.mock('@/api/firebaseClient', () => ({
   firebase: {
@@ -26,6 +27,7 @@ jest.mock('@/api/firebaseClient', () => ({
   },
 }));
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('@/lib/nativeApp', () => ({ paidListingsHidden: jest.fn(() => false) }));
 jest.mock('@/components/GooglePlacesAutocomplete', () => function MockAutocomplete({ id, value, disabled }) {
   return <input id={id} defaultValue={value} disabled={disabled} />;
 });
@@ -127,5 +129,38 @@ describe('publishing with a free listing code', () => {
     expect(await screen.findByText(/Free Listing Period Active/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Have a free listing code?' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Publish FREE' })).toBeInTheDocument();
+  });
+});
+
+describe("the iPhone app with the owner's switch for paid listings on", () => {
+  beforeEach(() => paidListingsHidden.mockReturnValue(true));
+  afterEach(() => paidListingsHidden.mockReturnValue(false));
+
+  it('offers no paid publishing or price, but still saves drafts', async () => {
+    await openDraft();
+
+    expect(screen.queryByRole('button', { name: 'Publish my Sale' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/to publish\. Drafts are kept/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save as Draft' }));
+    await waitFor(() => expect(firebase.entities.GarageSale.update).toHaveBeenCalled());
+    expect(firebase.functions.invoke).not.toHaveBeenCalled();
+  });
+
+  it('still publishes with a free listing code', async () => {
+    await openDraft();
+    await applyCode('FREE-AAAA-BBBB');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish FREE' }));
+
+    await waitFor(() => expect(firebase.entities.FreeListingCode.redeem).toHaveBeenCalledWith('sale-1', 'FREE-AAAA-BBBB'));
+    expect(firebase.functions.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('the website (switch has no effect)', () => {
+  it('shows the price and the paid Publish button', async () => {
+    await openDraft();
+    expect(screen.getByRole('button', { name: 'Publish my Sale' })).toBeInTheDocument();
+    expect(screen.getByText(/to publish\. Drafts are kept/)).toBeInTheDocument();
   });
 });

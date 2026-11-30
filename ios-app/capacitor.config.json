@@ -1,0 +1,46 @@
+{
+  "appId": "au.com.urbangaragesales.app",
+  "appName": "Urban Sales",
+  "webDir": "www",
+  "server": {
+    "url": "https://www.urbangaragesales.com.au",
+    "allowNavigation": [
+      "www.urbangaragesales.com.au",
+      "urbangaragesales.com.au",
+      "checkout.stripe.com"
+    ],
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#FFFFFF",
+    "allowsLinkPreview": false
+  },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com", "apple.com"]
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "launchAutoHide": true,
+      "backgroundColor": "#FFFFFF",
+      "showSpinner": false
+    }
+  },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "swiftToolsVersion": "6.1",
+        "packageOptions": {
+          "@capacitor-firebase/authentication": {
+            "symlink": true
+          }
+        },
+        "packageTraits": {
+          "@capacitor-firebase/authentication": ["Google"]
+        }
+      }
+    }
+  }
+}

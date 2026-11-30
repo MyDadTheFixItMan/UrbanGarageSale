@@ -18,7 +18,9 @@ import {
   GoogleAuthProvider,
   FacebookAuthProvider,
   OAuthProvider,
-  signInWithPopup
+  signInWithPopup,
+  signInWithCredential,
+  updateProfile as updateAuthProfile
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { API_BASE_URL, apiFetch } from '@/lib/api-base';
@@ -31,6 +33,7 @@ import {
   verificationCodeErrorMessage
 } from './authMessages';
 import { AppError, toAppError } from '@/lib/appError';
+import { isNativeApp, nativeOAuthSignIn } from '@/lib/nativeApp';
 
 const notSignedIn = () => new AppError('Please sign in and try again.', { code: 'auth/no-current-user' });
 export const BROKEN_RESET_LINK = 'This password reset link has expired or has already been used. Please request a new one.';
@@ -83,6 +86,28 @@ async function signInWithProvider(provider, providerName) {
   try {
     const result = await signInWithPopup(auth, provider);
     return result.user;
+  } catch (error) {
+    if (error.code === 'auth/multi-factor-auth-required') throw mfaRequiredError(error);
+    throw new AppError(popupSignInErrorMessage(error, providerName), { code: error.code, cause: error });
+  }
+}
+
+// In the iPhone app, Google and Apple sign in on the phone itself (Google refuses to sign in
+// inside an app's web view), then the website's Firebase signs in with the token they give back.
+// 2FA and the profile set-up work as for the popup.
+/** @param {'google' | 'apple'} provider */
+async function signInNatively(provider, providerName) {
+  try {
+    const { idToken, accessToken, nonce, displayName } = await nativeOAuthSignIn(provider);
+    const credential = provider === 'apple'
+      ? new OAuthProvider('apple.com').credential({ idToken, rawNonce: nonce })
+      : GoogleAuthProvider.credential(idToken, accessToken);
+    const { user } = await signInWithCredential(auth, credential);
+    // Apple gives the person's name only on their first sign-in, and not in its token.
+    if (displayName && !user.displayName) {
+      await updateAuthProfile(user, { displayName }).catch((e) => console.warn('Name not saved:', e.message));
+    }
+    return user;
   } catch (error) {
     if (error.code === 'auth/multi-factor-auth-required') throw mfaRequiredError(error);
     throw new AppError(popupSignInErrorMessage(error, providerName), { code: error.code, cause: error });
@@ -179,7 +204,9 @@ export const firebaseAuth = {
     }
   },
 
-  signInWithGoogle: () => signInWithProvider(new GoogleAuthProvider(), 'Google'),
+  signInWithGoogle: () => (isNativeApp()
+    ? signInNatively('google', 'Google')
+    : signInWithProvider(new GoogleAuthProvider(), 'Google')),
 
   signInWithFacebook: () => {
     const provider = new FacebookAuthProvider();
@@ -188,6 +215,7 @@ export const firebaseAuth = {
   },
 
   signInWithApple: () => {
+    if (isNativeApp()) return signInNatively('apple', 'Apple');
     const provider = new OAuthProvider('apple.com');
     provider.addScope('email');
     provider.addScope('name');

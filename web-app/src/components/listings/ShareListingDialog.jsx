@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import {
     SHARE_CHANNELS,
+    canOpenShareSheet,
     copyText,
     emailShareUrl,
     facebookShareUrl,
@@ -64,8 +65,8 @@ export default function ShareListingDialog({ listing, open, onOpenChange, promot
     if (!sale) return null;
 
     const urlFor = (channel) => listingShareUrl(window.location.origin, sale.id, channel);
-    const hasShareSheet = typeof navigator.share === 'function';
-    const canShareFlyer = Boolean(flyer) && typeof navigator.canShare === 'function' && navigator.canShare({ files: [flyer.file] });
+    const hasShareSheet = canOpenShareSheet();
+    const canShareFlyer = Boolean(flyer) && canOpenShareSheet({ files: [flyer.file] });
     const postText = listingPostText(sale, urlFor(SHARE_CHANNELS.POST_TEXT));
 
     const copyLink = async () => {

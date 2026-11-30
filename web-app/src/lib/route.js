@@ -1,6 +1,7 @@
 // Builds driving routes for Google Maps, or Apple Maps on Apple devices. Pure helpers, so they
 // can be unit tested directly.
 import { calculateDistance } from '@/api/firebase/listingSearch';
+import { isIosApp } from '@/lib/nativeApp';
 
 // The account's home address in a form Google Maps can pin down. Profiles usually hold only the
 // street in `address`, with the state and postcode alongside it, and a street alone can match
@@ -68,15 +69,25 @@ function appleDirectionsUrl(origin, stops) {
     return url;
 }
 
+// Apple Maps' older link style, which every iPhone opens. It takes only one destination.
+function appleSingleStopUrl(origin, destination) {
+    let url = `https://maps.apple.com/?dirflg=d&daddr=${encodeURIComponent(destination)}`;
+    if (origin) url += `&saddr=${encodeURIComponent(origin)}`;
+    return url;
+}
+
 // A directions link through `stops` in order: Apple Maps on a Mac or a current iPhone or iPad,
-// otherwise Google Maps. Without an origin, the map starts from wherever the device is.
+// otherwise Google Maps. Without an origin, the map starts from wherever the device is. In the
+// iPhone app a single stop always opens Apple Maps, the phone's own maps app, even on older iPhones.
 /**
  * @param {string | undefined} origin
  * @param {string[]} stops
  * @param {{ userAgent: string, maxTouchPoints: number }} [device]
+ * @param {boolean} [inIosApp] true inside the iPhone app
  */
-export function directionsUrl(origin, stops, device = navigator) {
+export function directionsUrl(origin, stops, device = navigator, inIosApp = isIosApp()) {
     if (supportsAppleDirections(device)) return appleDirectionsUrl(origin, stops);
+    if (inIosApp && stops.length === 1) return appleSingleStopUrl(origin, stops[0]);
 
     const destination = stops[stops.length - 1];
     const waypoints = stops.slice(0, -1).join('|');

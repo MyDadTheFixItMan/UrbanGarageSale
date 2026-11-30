@@ -12,6 +12,7 @@ import { calculateDistance, toLocalIsoDate } from '@/api/firebase/listingSearch'
 import ListingCard from '@/components/listings/ListingCard';
 import { useToggleSaved } from '@/lib/useToggleSaved';
 import { PROMO_ROTATE_MS } from '@/lib/usePromotions';
+import { isNativeApp, nativeCurrentPosition } from '@/lib/nativeApp';
 
 const DEFAULT_FILTERS = {
     postcode: '',
@@ -19,6 +20,9 @@ const DEFAULT_FILTERS = {
     saleType: 'all',
     saleDate: '',
 };
+
+// A position from the last few minutes is close enough, and don't wait forever.
+const GEOLOCATION_OPTIONS = { maximumAge: 5 * 60 * 1000, timeout: 15000 };
 
 // The search starts on today's date. Worked out on each use, so a tab left open overnight still
 // gets the right day.
@@ -169,6 +173,13 @@ export default function Home({ near: nearSuburb, heading } = {}) {
     }, [filters]);
 
     const requestGeolocation = () => {
+        // The iPhone app asks through its own location permission, so iPhones don't ask twice.
+        if (isNativeApp()) {
+            return nativeCurrentPosition(GEOLOCATION_OPTIONS).then((location) => {
+                if (location) setUserLocation(location);
+                return location;
+            });
+        }
         return new Promise((resolve) => {
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
@@ -186,8 +197,7 @@ export default function Home({ near: nearSuburb, heading } = {}) {
                         console.log('Geolocation permission denied or unavailable:', error);
                         resolve(null);
                     },
-                    // A position from the last few minutes is close enough, and don't wait forever.
-                    { maximumAge: 5 * 60 * 1000, timeout: 15000 }
+                    GEOLOCATION_OPTIONS
                 );
             } else {
                 resolve(null);

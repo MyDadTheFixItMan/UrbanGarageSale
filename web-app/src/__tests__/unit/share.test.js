@@ -7,6 +7,7 @@ import {
   listingPostText,
   listingShareText,
   listingShareUrl,
+  canOpenShareSheet,
   openShareSheet,
   salePlace,
   saleTypeName,
@@ -147,6 +148,47 @@ describe('openShareSheet', () => {
     setNavigator('canShare', jest.fn(() => false));
     await expect(openShareSheet({ files: [new File(['x'], 'flyer.png')] })).resolves.toBe('unavailable');
     expect(navigator.share).not.toHaveBeenCalled();
+  });
+});
+
+describe('sharing in the iPhone app', () => {
+  afterEach(() => {
+    delete window.Capacitor;
+    delete navigator.share;
+    jest.resetModules();
+  });
+
+  it("uses the phone's share sheet for links and the flyer, not the browser's", async () => {
+    jest.resetModules();
+    const nativeShare = jest.fn().mockResolvedValue('shared');
+    const nativeShareFile = jest.fn().mockResolvedValue('cancelled');
+    jest.doMock('@/lib/nativeApp', () => ({ isNativeApp: () => true, nativeShare, nativeShareFile }));
+    const share = await import('@/lib/share');
+    setNavigator('share', jest.fn());
+    const flyer = new File(['x'], 'flyer.jpg');
+
+    expect(share.canOpenShareSheet()).toBe(true);
+    expect(share.canOpenShareSheet({ files: [flyer] })).toBe(true);
+    await expect(share.openShareSheet({ title: 'Sale', url: 'https://x.test' })).resolves.toBe('shared');
+    expect(nativeShare).toHaveBeenCalledWith({ title: 'Sale', url: 'https://x.test' });
+    await expect(share.openShareSheet({ files: [flyer] })).resolves.toBe('cancelled');
+    expect(nativeShareFile).toHaveBeenCalledWith(flyer);
+    expect(navigator.share).not.toHaveBeenCalled();
+  });
+});
+
+describe('canOpenShareSheet in a browser', () => {
+  afterEach(() => {
+    delete navigator.share;
+    delete navigator.canShare;
+  });
+
+  it('follows the Web Share API', () => {
+    expect(canOpenShareSheet()).toBe(false);
+    setNavigator('share', jest.fn());
+    expect(canOpenShareSheet()).toBe(true);
+    setNavigator('canShare', jest.fn(() => false));
+    expect(canOpenShareSheet({ files: [new File(['x'], 'flyer.png')] })).toBe(false);
   });
 });
 

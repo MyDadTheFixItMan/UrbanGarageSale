@@ -126,6 +126,30 @@ describe('directionsUrl', () => {
     });
   });
 
+  describe('in the iPhone app', () => {
+    const olderIPhone = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148', maxTouchPoints: 5 };
+
+    it("opens a single stop in Apple Maps even on iPhones too old for Apple's newer links", () => {
+      const url = new URL(directionsUrl('1 Main St', ['-33.1,151.1'], olderIPhone, true));
+      expect(url.origin + url.pathname).toBe('https://maps.apple.com/');
+      expect(url.searchParams.get('daddr')).toBe('-33.1,151.1');
+      expect(url.searchParams.get('saddr')).toBe('1 Main St');
+      expect(url.searchParams.get('dirflg')).toBe('d');
+    });
+
+    it('starts from the phone when there is no home address', () => {
+      expect(new URL(directionsUrl(undefined, ['-33.1,151.1'], olderIPhone, true)).searchParams.has('saddr')).toBe(false);
+    });
+
+    it('keeps a route with several stops on Google Maps on older iPhones, so no stop is lost', () => {
+      expect(directionsUrl('1 Main St', ['-33.1,151.1', '-33.2,151.2'], olderIPhone, true)).toContain('https://www.google.com/maps/dir/');
+    });
+
+    it('is not used on the website', () => {
+      expect(directionsUrl('1 Main St', ['-33.1,151.1'], olderIPhone)).toContain('https://www.google.com/maps/dir/');
+    });
+  });
+
   it('stays on Google Maps on other devices', () => {
     const android = {
       userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36',

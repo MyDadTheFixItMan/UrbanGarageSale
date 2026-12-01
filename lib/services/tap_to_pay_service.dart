@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:square_mobile_payments_sdk/square_mobile_payments_sdk.dart';
 import '../models/sale.dart';
+import 'pending_card_sales.dart';
 import 'urban_pay_service.dart';
 
 /// A problem the seller can act on, with a message suitable for showing them.
@@ -62,8 +63,10 @@ class TapToPayService {
 
   final SquareMobilePaymentsSdk _sdk = SquareMobilePaymentsSdk();
   final UrbanPayService _api = UrbanPayService();
+  final PendingCardSales _pending = PendingCardSales();
 
   String? _authorizedUid;
+  String? _authorizedLocationId;
   DateTime? _authorizedUntil;
 
   /// True once signed in to Square's sandbox (test payments with a mock reader, no real money).
@@ -81,11 +84,11 @@ class TapToPayService {
 
   /// Signs the SDK in as the current seller. The phone's Square token lasts 24 hours, so it is
   /// renewed when it is close to running out, or when someone else signs in to the app.
-  Future<void> _authorize(String garageSaleId) async {
+  Future<void> _authorize(String garageSaleId, {bool force = false}) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     final state = await _sdk.authManager.getAuthorizationState();
     final fresh = _authorizedUntil != null && _authorizedUntil!.isAfter(DateTime.now().add(const Duration(minutes: 10)));
-    if (state == AuthorizationState.authorized && uid == _authorizedUid && fresh) return;
+    if (!force && state == AuthorizationState.authorized && uid == _authorizedUid && fresh) return;
 
     if (state == AuthorizationState.authorized) await _sdk.authManager.deauthorize();
     final auth = await _api.authorizeSquareDevice(garageSaleId);
@@ -103,6 +106,7 @@ class TapToPayService {
       });
     }
     _authorizedUid = uid;
+    _authorizedLocationId = auth.locationId;
     _authorizedUntil = auth.expiresAt ?? DateTime.now().add(const Duration(hours: 23));
     sandbox = auth.sandbox;
     if (sandbox) {
@@ -147,6 +151,14 @@ class TapToPayService {
 
     final CardPaymentApproval approval =
         await _api.startCardPayment(amount: amount, description: description, garageSaleId: garageSaleId);
+    // The seller connected a different Square account (or location) since this phone signed in:
+    // sign in again so the payment goes to the account the server approved it for.
+    if (approval.locationId != _authorizedLocationId) {
+      await _authorize(garageSaleId, force: true);
+      if (approval.locationId != _authorizedLocationId) {
+        throw TapToPayException('Your Square account changed. Please try the payment again.');
+      }
+    }
 
     final Payment payment;
     try {
@@ -179,8 +191,37 @@ class TapToPayService {
       throw TapToPayException('The payment did not complete. Check your Square Dashboard before trying again.');
     }
 
+    // Kept on the phone until the server has recorded it, so the sale isn't lost.
+    await _pending.add(PendingCardSale(
+      uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+      paymentId: paymentId,
+      referenceId: approval.referenceId,
+      description: description,
+    ));
     await _recordSale(paymentId, approval.referenceId, description);
     return paymentId;
+  }
+
+  /// Records card sales this phone took but couldn't record (no connection, or the app closed).
+  /// Run when the dashboard opens. Sales the server refuses for good are dropped; others wait for
+  /// the next try. Returns how many were recorded.
+  Future<int> retryPendingSales() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return 0;
+    var recorded = 0;
+    for (final sale in await _pending.all()) {
+      if (sale.uid != uid) continue;
+      try {
+        await _api.recordCardSale(paymentId: sale.paymentId, referenceId: sale.referenceId, description: sale.description);
+        await _pending.remove(sale.paymentId);
+        recorded++;
+      } on ApiException catch (e) {
+        if (e.isFinal) await _pending.remove(sale.paymentId);
+      } catch (_) {
+        // Offline: try again next time.
+      }
+    }
+    return recorded;
   }
 
   /// Stops waiting for the customer's card.
@@ -193,6 +234,7 @@ class TapToPayService {
   /// Signs Square out of this phone (when the seller signs out of the app).
   Future<void> signOut() async {
     _authorizedUid = null;
+    _authorizedLocationId = null;
     _authorizedUntil = null;
     try {
       await _sdk.authManager.deauthorize();
@@ -204,12 +246,14 @@ class TapToPayService {
     for (var attempt = 1; ; attempt++) {
       try {
         await _api.recordCardSale(paymentId: paymentId, referenceId: referenceId, description: description);
+        await _pending.remove(paymentId);
         return;
       } catch (e) {
         if (attempt == 3) {
           throw TapToPayException(
-            'The customer has paid, but the sale could not be saved to your records. '
-            'Payment reference: $paymentId. Check your connection; the payment is safe in Square.',
+            'The customer has paid, but the sale could not be saved to your records yet. '
+            'Payment reference: $paymentId. It will be saved automatically when you are back online; '
+            'the payment is safe in Square.',
           );
         }
         await Future<void>.delayed(Duration(seconds: attempt * 2));

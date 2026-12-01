@@ -7,6 +7,20 @@ import 'dart:convert';
 import '../models/sale.dart';
 import '../config/api_config.dart' as config;
 
+/// An error answer from the Urban Pay API, with its HTTP status.
+class ApiException implements Exception {
+  final int statusCode;
+  final String message;
+  ApiException(this.statusCode, this.message);
+
+  /// The server checked the request and refused it for good (bad input, no such payment, or it
+  /// doesn't match). Sign-in or Square connection problems (401/403) can clear up, so aren't final.
+  bool get isFinal => statusCode == 400 || statusCode == 404 || statusCode == 409;
+
+  @override
+  String toString() => 'Exception: $message';
+}
+
 class UrbanPayService {
   static const String apiBaseUrl = config.apiBaseUrl;
 
@@ -71,11 +85,12 @@ class UrbanPayService {
     if (response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    throw Exception(_errorFrom(response));
+    throw ApiException(response.statusCode, _errorFrom(response));
   }
 
   /// A 24-hour, payments-only Square token and location for Square's Mobile Payments SDK, for
-  /// taking Tap to Pay payments at [garageSaleId]. Never stored by the app.
+  /// taking Tap to Pay payments at [garageSaleId]. The app doesn't store it (Square's SDK keeps
+  /// its own sign-in).
   Future<SquareDeviceAuthorization> authorizeSquareDevice(String garageSaleId) async {
     final data = await _post('/urbanPayment/authorizeSquareDevice', {'garageSaleId': garageSaleId});
     return SquareDeviceAuthorization.fromJson(data);

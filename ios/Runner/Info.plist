@@ -53,9 +53,10 @@
 	<string>Square uses Bluetooth to connect to Square card readers.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Some Square card readers connect through the headphone socket.</string>
-	<!-- The build's --dart-define values (base64, comma separated). AppDelegate reads
-	     SQUARE_APPLICATION_ID from them to start Square's SDK. -->
-	<key>DartDefines</key>
-	<string>$(DART_DEFINES)</string>
+	<!-- Square application ID (public) from --dart-define=SQUARE_APPLICATION_ID, via
+	     Flutter/SquareDefines.xcconfig (written by the Runner scheme pre-action). Only this one
+	     define reaches the app bundle. -->
+	<key>SquareApplicationID</key>
+	<string>$(SQUARE_APPLICATION_ID)</string>
 </dict>
 </plist>

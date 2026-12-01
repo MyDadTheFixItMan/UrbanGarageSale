@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../models/sale.dart';
 import '../services/urban_pay_service.dart';
 import 'tap_to_pay_reader.dart';
+import '../services/tap_to_pay_service.dart';
 import 'manual_cash_entry.dart';
 
 class UrbanPayDashboard extends StatefulWidget {
@@ -36,6 +37,10 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
   }
 
   Future<void> _loadData() async {
+    // Card sales this phone took but couldn't record yet (they are kept until recorded).
+    try {
+      await TapToPayService.instance.retryPendingSales();
+    } catch (_) {}
     try {
       setState(() {
         _isLoading = true;

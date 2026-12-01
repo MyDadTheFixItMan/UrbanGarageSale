@@ -228,11 +228,11 @@ Then in Xcode:
 
 Undecided. Selling listing fees through Stripe inside an iPhone app can break Apple's rule that
 digital purchases go through Apple's in-app purchase (guideline 3.1.1). Today the app works like
-the website: Stripe Checkout opens in a Safari sheet over the app. The seller isn't signed in
-inside that sheet (it has Safari's cookies, not the app's), so for app payments Stripe returns to
-a public page, `/app-payment-done`, that just says "Payment received" (or "Payment cancelled") and
-"Tap Done to return to the app". Stripe's webhook records the payment; tapping Done refreshes My
-Listings. The app asks for this by sending `app: true` to the `createStripeCheckout` function, so
+the website: the Square checkout opens in a Safari sheet over the app. The seller isn't signed in
+inside that sheet (it has Safari's cookies, not the app's), so for app payments Square returns to
+a public page, `/app-payment-done`, that just says "Payment received" and "Tap Done to return to
+the app". The Square webhook (`squareWebhook`) records the payment; tapping Done refreshes My
+Listings. The app asks for this by sending `app: true` to the `createListingCheckout` function, so
 it needs that function deployed as well as the website.
 
 The switch `HIDE_PAID_LISTINGS_IN_IOS_APP` in

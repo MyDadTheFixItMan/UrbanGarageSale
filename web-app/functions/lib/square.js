@@ -31,14 +31,28 @@ class SquareError extends Error {
     }
 }
 
+// The live Firebase project. Only it takes real money; every other project (staging, emulators)
+// must use the Square sandbox.
+const PRODUCTION_PROJECT = 'urbangaragesale';
+
 // The Square settings from the environment, or null if any is missing. SQUARE_ENVIRONMENT must be
 // exactly "sandbox" or "production": nothing defaults to taking real money.
 function squareConfig(env = process.env) {
-    const baseUrl = BASE_URLS[env.SQUARE_ENVIRONMENT];
+    const environment = env.SQUARE_ENVIRONMENT;
+    if (typeof environment !== 'string' || !Object.hasOwn(BASE_URLS, environment)) return null;
     const accessToken = env.SQUARE_ACCESS_TOKEN;
     const locationId = env.SQUARE_LOCATION_ID;
-    if (!baseUrl || !accessToken || !locationId || accessToken === 'not-configured') return null;
-    return { baseUrl, accessToken, locationId, environment: env.SQUARE_ENVIRONMENT };
+    if (!accessToken || !locationId || accessToken === 'not-configured') return null;
+    return { baseUrl: BASE_URLS[environment], accessToken, locationId, environment };
+}
+
+// Why these Square settings must not be used in this Firebase project, or null if they can: the
+// live project must use production and every other project the sandbox.
+/** @param {{ environment: string }} config @param {string | undefined} projectId */
+function environmentProblem(config, projectId) {
+    const expected = projectId === PRODUCTION_PROJECT ? 'production' : 'sandbox';
+    if (config.environment === expected) return null;
+    return `SQUARE_ENVIRONMENT is "${config.environment}" but project ${projectId || '(unknown)'} must use "${expected}"`;
 }
 
 /**
@@ -87,6 +101,7 @@ function createSquareClient(config, fetchImpl = (...args) => fetch(...args)) {
         deletePaymentLink: (linkId) => call('DELETE', `/v2/online-checkout/payment-links/${id(linkId)}`),
         getOrder: async (orderId) => (await call('GET', `/v2/orders/${id(orderId)}`)).order,
         getPayment: async (paymentId) => (await call('GET', `/v2/payments/${id(paymentId)}`)).payment,
+        getRefund: async (refundId) => (await call('GET', `/v2/refunds/${id(refundId)}`)).refund,
         /** Refunds (part of) a payment. Returns the refund ({ id, status, ... }). */
         refundPayment: async (body) => (await call('POST', '/v2/refunds', body)).refund,
     };
@@ -148,6 +163,7 @@ module.exports = {
     BASE_URLS,
     SquareError,
     squareConfig,
+    environmentProblem,
     createSquareClient,
     paymentLinkRequest,
     verifyWebhookSignature,

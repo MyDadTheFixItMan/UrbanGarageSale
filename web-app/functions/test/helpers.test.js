@@ -9,6 +9,7 @@ const {
     emailText,
     recentlySignedIn,
     checkoutRedirectUrl,
+    adminNoticeEmailHtml,
 } = require('../lib/helpers');
 
 const photoUrl = (path) =>
@@ -130,8 +131,11 @@ test('refundablePayments picks completed Square payments with a payment ID', () 
         { id: '5', payment_method: 'stripe', status: 'completed', transaction_id: 'pi_123' },
         { id: '6', payment_method: 'square', status: 'refund_due', transaction_id: 'abc' },
         { id: '7', payment_method: 'square', status: 'completed', transaction_id: '../payments/x' },
+        { id: '8', payment_method: 'square', status: 'completed', transaction_id: 'GIFT1', square_payments: [{ id: 'GIFT1', amount: 400, currency: 'AUD' }] },
+        { id: '9', payment_method: 'square', status: 'completed', transaction_id: 'X', square_payments: [] },
+        { id: '10', payment_method: 'square', status: 'refund_pending', square_payments: [{ id: 'P', amount: 1000, currency: 'AUD' }] },
     ];
-    assert.deepEqual(refundablePayments(payments).map((p) => p.id), ['1']);
+    assert.deepEqual(refundablePayments(payments).map((p) => p.id), ['1', '8']);
 });
 
 test('legacyStripePayments finds completed Stripe fees that need a refund by hand', () => {
@@ -158,8 +162,28 @@ test('rejectionEmailHtml gives the reason and escapes what the seller or admin t
 
 test('rejectionEmailHtml only mentions a refund when there was one', () => {
     const email = (refunded) => rejectionEmailHtml({ title: 'Sale', reason: 'No', refunded });
-    assert.match(email(10), /A\$10\.00<\/strong> has been refunded/);
     assert.doesNotMatch(email(0), /refund/i);
+});
+
+test('rejectionEmailHtml never claims a refund is finished until Square has finished it', () => {
+    const email = (refundState) => rejectionEmailHtml({ title: 'Sale', reason: 'No', refunded: 10, refundState });
+    // Started (the default): Square is still refunding.
+    assert.match(email(undefined), /A refund of your listing fee of <strong>A\$10\.00<\/strong> has been started/);
+    assert.doesNotMatch(email(undefined), /has been refunded/);
+    assert.match(email('started'), /has been started/);
+    assert.match(email('completed'), /A\$10\.00<\/strong> has been refunded/);
+    // A refund that needs doing by hand (a Stripe payment, or one Square refused).
+    assert.match(email('arranged'), /refund of the listing fee is being arranged/);
+    assert.doesNotMatch(email('arranged'), /has been (refunded|started)/);
+    assert.match(rejectionEmailHtml({ title: 'Sale', reason: 'No', refunded: 0, refundState: 'arranged' }), /being arranged/);
+});
+
+test('adminNoticeEmailHtml escapes its lines and is marked as an admin email', () => {
+    const html = adminNoticeEmailHtml({ heading: 'Square refund failed', lines: ['Listing <b>x</b> needs a refund.', 'Second'], siteUrl: 'https://example.com' });
+    assert.match(html, /Square refund failed/);
+    assert.match(html, /Listing &lt;b&gt;x&lt;\/b&gt; needs a refund\./);
+    assert.match(html, /Second/);
+    assert.match(html, /because you are an Urban Garage Sales admin/);
 });
 
 test('rejectionEmailHtml tells the seller a free listing code they used works again', () => {

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const {
-    SQUARE_VERSION, SquareError, squareConfig, createSquareClient, paymentLinkRequest, verifyWebhookSignature, refundIdempotencyKey,
+    SQUARE_VERSION, SquareError, squareConfig, environmentProblem, createSquareClient, paymentLinkRequest, verifyWebhookSignature, refundIdempotencyKey,
 } = require('../lib/square');
 
 const CONFIG = { baseUrl: 'https://connect.squareupsandbox.com', accessToken: 'test-token', locationId: 'LOC1' };
@@ -32,6 +32,22 @@ test('squareConfig picks the sandbox or production address and needs every setti
     assert.equal(squareConfig({ ...env, SQUARE_LOCATION_ID: undefined }), null);
 });
 
+test("squareConfig doesn't accept inherited object keys as an environment", () => {
+    const env = { SQUARE_ACCESS_TOKEN: 't', SQUARE_LOCATION_ID: 'L' };
+    for (const environment of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+        assert.equal(squareConfig({ ...env, SQUARE_ENVIRONMENT: environment }), null, environment);
+    }
+});
+
+test('environmentProblem: the live project must use production, every other project the sandbox', () => {
+    assert.equal(environmentProblem({ environment: 'production' }, 'urbangaragesale'), null);
+    assert.equal(environmentProblem({ environment: 'sandbox' }, 'urbangaragesale-staging'), null);
+    assert.equal(environmentProblem({ environment: 'sandbox' }, 'demo-urbangaragesale'), null);
+    assert.match(environmentProblem({ environment: 'sandbox' }, 'urbangaragesale'), /must use "production"/);
+    assert.match(environmentProblem({ environment: 'production' }, 'urbangaragesale-staging'), /must use "sandbox"/);
+    assert.match(environmentProblem({ environment: 'production' }, undefined), /must use "sandbox"/);
+});
+
 test('requests go to the right endpoints with the token and Square-Version', async () => {
     const fetch = fakeFetch([
         { status: 200, body: { payment_link: { id: 'PL1', url: 'https://sandbox.square.link/u/x', order_id: 'O1' } } },
@@ -39,6 +55,7 @@ test('requests go to the right endpoints with the token and Square-Version', asy
         { status: 200, body: { payment: { id: 'P1' } } },
         { status: 200, body: { refund: { id: 'R1', status: 'PENDING' } } },
         { status: 200, body: {} },
+        { status: 200, body: { refund: { id: 'R1', status: 'COMPLETED' } } },
     ]);
     const square = createSquareClient(CONFIG, fetch);
     assert.equal((await square.createPaymentLink({ a: 1 })).payment_link.id, 'PL1');
@@ -46,6 +63,7 @@ test('requests go to the right endpoints with the token and Square-Version', asy
     assert.deepEqual(await square.getPayment('P1'), { id: 'P1' });
     assert.deepEqual(await square.refundPayment({ payment_id: 'P1' }), { id: 'R1', status: 'PENDING' });
     await square.deletePaymentLink('PL1');
+    assert.deepEqual(await square.getRefund('R1'), { id: 'R1', status: 'COMPLETED' });
 
     assert.deepEqual(fetch.calls.map((c) => `${c.init.method} ${c.url}`), [
         'POST https://connect.squareupsandbox.com/v2/online-checkout/payment-links',
@@ -53,6 +71,7 @@ test('requests go to the right endpoints with the token and Square-Version', asy
         'GET https://connect.squareupsandbox.com/v2/payments/P1',
         'POST https://connect.squareupsandbox.com/v2/refunds',
         'DELETE https://connect.squareupsandbox.com/v2/online-checkout/payment-links/PL1',
+        'GET https://connect.squareupsandbox.com/v2/refunds/R1',
     ]);
     for (const { init } of fetch.calls) {
         assert.equal(init.headers.Authorization, 'Bearer test-token');

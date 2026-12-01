@@ -202,10 +202,17 @@ function approvalEmailHtml({ title, saleId, siteUrl }) {
 
 // The email telling a seller their listing was rejected. Title and reason are escaped.
 // `freeCode` is the free listing code the listing used, which rejecting gives back.
-function rejectionEmailHtml({ title, reason, refunded, freeCode, siteUrl }) {
+// refundState says how far the refund of a paid listing fee got: 'completed' (Square finished it),
+// 'started' (Square is still refunding; the default, so the email never claims more than that) or
+// 'arranged' (it needs doing by hand, e.g. a fee paid through Stripe before the move to Square).
+function rejectionEmailHtml({ title, reason, refunded, refundState = 'started', freeCode, siteUrl }) {
     let refundLine = '';
-    if (refunded > 0) {
+    if (refundState === 'arranged') {
+        refundLine = emailParagraph("Your refund of the listing fee is being arranged. We'll email you once it's on its way.");
+    } else if (refunded > 0 && refundState === 'completed') {
         refundLine = emailParagraph(`Your listing fee of <strong>A$${refunded.toFixed(2)}</strong> has been refunded to the card you paid with. Refunds usually appear within 5–10 business days.`);
+    } else if (refunded > 0) {
+        refundLine = emailParagraph(`A refund of your listing fee of <strong>A$${refunded.toFixed(2)}</strong> has been started to the card you paid with. Refunds usually appear within 5–10 business days.`);
     } else if (freeCode) {
         refundLine = emailParagraph(`Your free listing code <strong>${escapeHtml(freeCode)}</strong> can be used again for your new listing.`);
     }
@@ -327,11 +334,23 @@ function isExpiredDraft(listing, now = Date.now(), lifetimeMs = DRAFT_LIFETIME_M
     return Number.isFinite(created) && created + lifetimeMs < now;
 }
 
-// Listing-fee payments that a rejection should refund: completed Square payments (transaction_id
-// is Square's payment ID) that haven't been refunded yet.
+// Listing-fee payments that a rejection should refund: completed Square orders (square_payments
+// lists the order's payments; transaction_id is the first) that haven't been refunded yet.
 function refundablePayments(payments) {
     return payments.filter((p) => p.payment_method === 'square' && p.status === 'completed' &&
-        isDocId(p.transaction_id));
+        (Array.isArray(p.square_payments) ? p.square_payments.length > 0 : isDocId(p.transaction_id)));
+}
+
+// A short email to the admin about something that needs doing by hand. `lines` are plain text.
+function adminNoticeEmailHtml({ heading, lines, siteUrl }) {
+    return emailLayout({
+        siteUrl,
+        preheader: String(lines[0] || heading).slice(0, 120),
+        heading,
+        body: lines.map((line) => emailParagraph(escapeHtml(line))).join(''),
+        signoff: false,
+        note: EMAIL_ADMIN_NOTE,
+    });
 }
 
 // Completed listing fees paid through Stripe before the move to Square. Nothing here can refund
@@ -385,6 +404,7 @@ module.exports = {
     isExpiredDraft,
     refundablePayments,
     legacyStripePayments,
+    adminNoticeEmailHtml,
     EMAIL_COLOURS,
     EMAIL_FONT,
     EMAIL_ADMIN_NOTE,

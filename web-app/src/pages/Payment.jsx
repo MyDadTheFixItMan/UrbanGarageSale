@@ -13,6 +13,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { PROMO_ROTATE_MS } from '@/lib/usePromotions';
 import { isNativeApp, openCheckout, paidListingsHidden } from '@/lib/nativeApp';
+import { SUPPORT_EMAIL } from '@/lib/business';
+
+// Coming back from the checkout, Square may not have finished the payment yet, so the page asks
+// the server again after these waits (about 6 seconds in all) before saying it's still confirming.
+export const VERIFY_RETRY_DELAYS_MS = [2000, 4000];
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export default function Payment() {
     const queryClient = useQueryClient();
@@ -22,6 +28,9 @@ export default function Payment() {
     // Set by the Square checkout's return address (functions checkoutRedirectUrl). It only says to
     // check the payment: the server asks Square, so nothing here is trusted.
     const returnedFromCheckout = urlParams.get('paid') === '1';
+    // Stripe Checkout (before the move to Square) came back with session_id. That payment can't be
+    // checked here any more, so don't offer to pay again.
+    const earlierPaymentReturn = !returnedFromCheckout && urlParams.has('session_id');
 
     const [sale, setSale] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -32,6 +41,8 @@ export default function Payment() {
     const [freeCode, setFreeCode] = useState('');
     const [usingCode, setUsingCode] = useState(false);
     const [usedCode, setUsedCode] = useState(false);
+    // Back from the checkout but Square hasn't confirmed the payment yet.
+    const [stillConfirming, setStillConfirming] = useState(false);
     // The owner's switch for the iPhone app (lib/nativeApp.js): no buying there, codes still work.
     const payHidden = paidListingsHidden();
 
@@ -138,17 +149,24 @@ export default function Payment() {
                 if (returnedFromCheckout && saleId) {
                     setProcessingPayment(true);
                     try {
-                        // Verify payment
-                        const result = await firebase.functions.invoke('verifyListingPayment', { saleId });
-
                         // The server checks the payment with Square, records it and marks the
-                        // listing paid; the browser is not trusted to do either.
+                        // listing paid; the browser is not trusted to do either. `pending` means
+                        // nothing paid was found yet, so ask again after a short wait.
+                        let result = await firebase.functions.invoke('verifyListingPayment', { saleId });
+                        for (const delay of VERIFY_RETRY_DELAYS_MS) {
+                            if (result?.success || !result?.pending) break;
+                            await wait(delay);
+                            result = await firebase.functions.invoke('verifyListingPayment', { saleId });
+                        }
+
                         if (result?.success) {
                             setPaymentSuccess(true);
                             // Invalidate queries to refresh data in admin dashboard
                             await queryClient.invalidateQueries({ queryKey: ['admin'] });
                             await queryClient.invalidateQueries({ queryKey: ['userListings'] });
                             toast.success('Payment successful! Your listing is pending approval.');
+                        } else if (result?.pending) {
+                            setStillConfirming(true);
                         } else {
                             toast.error('Payment verification failed: ' + (result?.message || 'Unknown error'));
                         }
@@ -169,6 +187,11 @@ export default function Payment() {
         };
         init();
     }, [returnedFromCheckout, saleId, queryClient]);
+
+    // Instead of the pay button: a payment that may already be on its way.
+    let paymentNotice = null;
+    if (stillConfirming) paymentNotice = "We're still confirming your payment. Check My Listings shortly.";
+    else if (earlierPaymentReturn) paymentNotice = `We're checking an earlier payment. Please contact us at ${SUPPORT_EMAIL} before paying again.`;
 
     if (loading || processingPayment) {
         return (
@@ -294,7 +317,9 @@ export default function Payment() {
                         <Alert variant={sale ? 'default' : 'destructive'}>
                             <AlertCircle className="w-4 h-4" />
                             <AlertDescription>
-                                {!sale
+                                {paymentNotice
+                                    ? paymentNotice
+                                    : !sale
                                     ? `We couldn't find this listing. Go back to My Listings and press ${payHidden ? 'Use a code' : 'Pay'} on the listing.`
                                     : payHidden
                                         ? 'Use a free listing code to publish this listing.'
@@ -302,7 +327,7 @@ export default function Payment() {
                             </AlertDescription>
                         </Alert>
 
-                        {!payHidden && (
+                        {!payHidden && !paymentNotice && (
                             <div className="bg-slate-100 rounded-lg p-4 text-center">
                                 <p className="text-sm text-slate-600 mb-2">Listing Fee</p>
                                 <p className="text-3xl font-bold text-navy">{formatAud(LISTING_FEE_AUD, { withCode: true })}</p>
@@ -311,7 +336,7 @@ export default function Payment() {
                         )}
 
                         <div className="flex flex-col gap-3">
-                            {sale && !payHidden && (
+                            {sale && !payHidden && !paymentNotice && (
                                 <Button
                                     onClick={handleCheckout}
                                     disabled={processingPayment}

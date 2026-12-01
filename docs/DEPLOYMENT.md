@@ -80,8 +80,10 @@ npx firebase-tools deploy --only functions --project urbangaragesale
   prompt**, then paste the value once:
 
   ```bash
-  npx firebase-tools functions:secrets:set STRIPE_SECRET_KEY --project urbangaragesale
-  npx firebase-tools functions:secrets:set STRIPE_WEBHOOK_SECRET --project urbangaragesale
+  npx firebase-tools functions:secrets:set SQUARE_ACCESS_TOKEN --project urbangaragesale
+  npx firebase-tools functions:secrets:set SQUARE_LOCATION_ID --project urbangaragesale
+  npx firebase-tools functions:secrets:set SQUARE_ENVIRONMENT --project urbangaragesale
+  npx firebase-tools functions:secrets:set SQUARE_WEBHOOK_SIGNATURE_KEY --project urbangaragesale
   npx firebase-tools functions:secrets:set SENDGRID_API_KEY --project urbangaragesale
   npx firebase-tools functions:secrets:set ANTHROPIC_API_KEY --project urbangaragesale
   ```
@@ -97,11 +99,80 @@ npx firebase-tools deploy --only functions --project urbangaragesale
   `ANTHROPIC_API_KEY` secret to deploy, even when the mode is `off`; set it to `not-configured`
   until there is a key (an Anthropic API key from console.anthropic.com). Each check is stored in
   the server-only `listingReviews` collection.
-- Stripe webhook endpoint:
-  `https://australia-southeast1-urbangaragesale.cloudfunctions.net/stripeWebhook`
-  (events `checkout.session.completed`, `checkout.session.async_payment_succeeded`).
+- Listing fees are taken through Square: see [Square listing fees](#square-listing-fees) below.
 - Scheduled jobs (Melbourne time): `healthCheck` every 10 minutes, `expireListings` 00:15,
   `cleanupExpiredDrafts` 01:00.
+
+### Square listing fees
+
+Sellers pay the listing fee on a Square checkout page (`web-app/functions/lib/square.js` and
+`lib/listingPayments.js`). The functions are `createListingCheckout` (makes the checkout page),
+`verifyListingPayment` (the Payment page asks it when the seller comes back) and `squareWebhook`
+(Square tells it about payments and refunds, including ones the seller never came back from, and
+every payment made in the iPhone app). Rejecting a listing refunds the fee through Square.
+
+**Secrets** (one set per Firebase project; all four must exist before the functions deploy):
+
+| Secret | Staging (`urbangaragesale-staging`) | Production (`urbangaragesale`) |
+|---|---|---|
+| `SQUARE_ENVIRONMENT` | `sandbox` | `production` |
+| `SQUARE_ACCESS_TOKEN` | the Square **sandbox** access token | the Square **production** access token |
+| `SQUARE_LOCATION_ID` | the sandbox test account's Australian location | the live Australian location (AUD) |
+| `SQUARE_WEBHOOK_SIGNATURE_KEY` | the sandbox webhook subscription's signature key | the production subscription's signature key |
+
+The functions refuse to take payments if `SQUARE_ENVIRONMENT` doesn't match the project
+(production only on `urbangaragesale`, the sandbox everywhere else). The location must be in
+Australia, because the checkout charges AUD and Square needs the location's currency.
+
+**Access token.** The token only needs `ORDERS_READ`, `ORDERS_WRITE`, `PAYMENTS_READ` and
+`PAYMENTS_WRITE` (refunds are `PAYMENTS_WRITE`). Square's personal access token (Developer
+Console → the app → Credentials) can do anything on the account; a token limited to those
+permissions comes only through Square's OAuth flow, and OAuth tokens expire and must be refreshed,
+which these functions don't do yet. Until they do, use the personal access token of an
+application made just for this site, keep it only in Secret Manager (never in a file, chat or
+email), and if it is ever exposed, replace it in the Developer Console straight away, set the new
+one with `functions:secrets:set` and redeploy the functions.
+
+**Webhook subscription** (Square Developer Console → the app → Webhooks → Subscriptions; one in
+Sandbox, one in Production):
+
+- URL: `https://australia-southeast1-<project>.cloudfunctions.net/squareWebhook`
+  (`<project>` = `urbangaragesale-staging` or `urbangaragesale`). Square signs each notification
+  with this exact URL. If the subscription uses a different address for the function (e.g. its
+  `run.app` address), put that address in `SQUARE_WEBHOOK_URL` in the project's `functions/.env`.
+- Events: `payment.created`, `payment.updated` and `refund.updated`.
+- Copy the subscription's **signature key** into `SQUARE_WEBHOOK_SIGNATURE_KEY`.
+
+**Switching from Stripe (once; the owner approves each production step).** Do it all on staging
+first, test a payment, a rejection refund and the iPhone app, then repeat on production.
+
+1. Set the four `SQUARE_*` secrets. Until the webhook exists, set
+   `SQUARE_WEBHOOK_SIGNATURE_KEY` to `not-configured`.
+2. Create the webhook subscription above, copy its signature key into
+   `SQUARE_WEBHOOK_SIGNATURE_KEY`.
+3. Before deploying: expire any Stripe Checkout sessions that are still open, so nobody can pay
+   through Stripe after the switch (Stripe API `POST /v1/checkout/sessions/{id}/expire`, run from
+   the Stripe Dashboard's Workbench). Open sessions also expire on their own 24 hours after they
+   were made.
+4. Deploy the functions (`npx firebase-tools deploy --only functions --project <project>` from
+   `web-app`). The CLI asks whether to delete `createStripeCheckout`, `verifyStripePayment` and
+   `stripeWebhook`: answer **No** for now, so a late Stripe webhook is still recorded.
+5. Deploy the rules (`--only firestore:rules`), then the website.
+6. Run `node scripts/list-stripe-listing-payments.mjs` (read only) to see the listing fees paid
+   through Stripe. Any marked `refundByHandIfRejected` need a refund in the Stripe Dashboard if
+   that listing is rejected (rejecting it emails the admin to do so).
+7. After at least 24 hours, with the owner's approval: delete the old functions
+   (`npx firebase-tools functions:delete createStripeCheckout verifyStripePayment stripeWebhook
+   --region australia-southeast1 --project <project>`), delete the Stripe webhook endpoint in the
+   Stripe Dashboard, and delete the `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` secrets
+   (`npx firebase-tools functions:secrets:destroy STRIPE_WEBHOOK_SECRET --project <project>`, and
+   the same for `STRIPE_SECRET_KEY` once nothing else uses it).
+   Urban Pay may still use other Stripe settings; check with whoever is moving it before closing
+   the Stripe account.
+
+Refunds: rejecting a listing starts a Square refund. The payment record says `refund_pending`
+until Square finishes it (`refunded`); if Square can't refund it (`refund_failed`) the admin is
+emailed to refund it by hand in the Square Dashboard.
 
 ### One-time move from 1st gen `us-central1` (October 2026)
 
@@ -172,7 +243,7 @@ deployments of `urban-garage-sale` are the staging API.
 | Part | Staging setup |
 |---|---|
 | Firebase | Blaze; Firestore `australia-southeast2`; Auth like production (email/password, SMS MFA, SMS region allowlist set to AU, 12+ character password policy, enumeration protection); Storage. Same rules and indexes: `npx firebase-tools deploy --only firestore,storage --project urbangaragesale-staging`. |
-| Cloud Functions | `npx firebase-tools deploy --only functions --project urbangaragesale-staging` (from `web-app`). `web-app/functions/.env.urbangaragesale-staging` overrides `.env`. Secrets: `STRIPE_SECRET_KEY` = Stripe **test** secret key; `SENDGRID_API_KEY`, `STRIPE_WEBHOOK_SECRET` and `ANTHROPIC_API_KEY` = `not-configured` until needed. |
+| Cloud Functions | `npx firebase-tools deploy --only functions --project urbangaragesale-staging` (from `web-app`). `web-app/functions/.env.urbangaragesale-staging` overrides `.env`. Secrets: the four `SQUARE_*` secrets with the Square **sandbox** values (see [Square listing fees](#square-listing-fees)); `SENDGRID_API_KEY` and `ANTHROPIC_API_KEY` = `not-configured` until needed. |
 | API (Vercel Preview env) | `FIREBASE_PROJECT_ID=urbangaragesale-staging`; `FIREBASE_SERVICE_ACCOUNT_JSON` = key of `urban-pay-api@urbangaragesale-staging` (`datastore.user`, `firebaseauth.admin`); `STRIPE_SECRET_KEY` = test key; `FRONTEND_URL`, `ALLOWED_ORIGINS` = `http://localhost:5173`; `APP_URL` = `https://urbangaragesales.com.au` (sent to Stripe as the business URL, which can't be localhost). |
 | Vercel Authentication | Stays on for previews. Test builds of the mobile app send a *Protection Bypass for Automation* secret (Project → Settings → Deployment Protection) via `--dart-define=VERCEL_PROTECTION_BYPASS=…`. |
 | Website (local) | `cd web-app && npm run dev:staging`, then open http://localhost:5173. Settings are in `web-app/.env.staging`; put `VERCEL_PROTECTION_BYPASS=…` in `web-app/.env.staging.local` (not committed). The dev server forwards `/api` to `STAGING_API_URL` and adds the bypass, so the secret never reaches the browser. For the SMS step use the test number **0491 570 156**, code **123456** (Auth → Phone numbers for testing). |

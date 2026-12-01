@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -86,18 +86,54 @@ describe('coming back from the Square checkout', () => {
     expect(firebase.functions.invoke).toHaveBeenCalledWith('verifyListingPayment', { saleId: 'sale-1' });
   });
 
-  it("says so when the server couldn't find a payment", async () => {
-    firebase.functions.invoke.mockResolvedValue({ success: false, message: 'Payment not completed' });
+  it('says so when the server says the payment was refunded', async () => {
+    firebase.functions.invoke.mockResolvedValue({ success: false, message: "This listing can't be paid for any more, so your payment is being refunded." });
     openPayment('?id=sale-1&paid=1');
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Payment verification failed: Payment not completed'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/being refunded/)));
     expect(screen.queryByText('Payment Successful!')).not.toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /Pay .* by card/ })).toBeInTheDocument();
+    expect(firebase.functions.invoke).toHaveBeenCalledTimes(1);
   });
 
-  it("doesn't check anything without the return marker", async () => {
+  describe('when Square has not confirmed the payment yet', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const advance = async (ms) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
+
+    it('asks again after a short wait and shows success once it is confirmed', async () => {
+      firebase.functions.invoke
+        .mockResolvedValueOnce({ success: false, pending: true, message: 'Payment not completed' })
+        .mockResolvedValueOnce({ success: true });
+      openPayment('?id=sale-1&paid=1');
+
+      await advance(2000);
+      expect(await screen.findByText('Payment Successful!')).toBeInTheDocument();
+      expect(firebase.functions.invoke).toHaveBeenCalledTimes(2);
+      expect(firebase.functions.invoke).toHaveBeenLastCalledWith('verifyListingPayment', { saleId: 'sale-1' });
+    });
+
+    it('after three tries says it is still confirming, with no pay button', async () => {
+      firebase.functions.invoke.mockResolvedValue({ success: false, pending: true, message: 'Payment not completed' });
+      openPayment('?id=sale-1&paid=1');
+
+      await advance(2000);
+      await advance(4000);
+      expect(await screen.findByText("We're still confirming your payment. Check My Listings shortly.")).toBeInTheDocument();
+      expect(firebase.functions.invoke).toHaveBeenCalledTimes(3);
+      expect(screen.queryByRole('button', { name: /Pay / })).not.toBeInTheDocument();
+      expect(toast.error).not.toHaveBeenCalled();
+      await advance(10000);
+      expect(firebase.functions.invoke).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it("doesn't offer to pay again when coming back from an earlier Stripe payment", async () => {
     openPayment('?id=sale-1&session_id=cs_test_123');
-    await screen.findByRole('button', { name: /Pay .* by card/ });
+    expect(await screen.findByText(
+      "We're checking an earlier payment. Please contact us at admin@urbangaragesales.com.au before paying again.",
+    )).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pay / })).not.toBeInTheDocument();
     expect(firebase.functions.invoke).not.toHaveBeenCalled();
   });
 });

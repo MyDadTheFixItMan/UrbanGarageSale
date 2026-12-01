@@ -14,9 +14,10 @@ const sgMail = require('@sendgrid/mail');
 const {
     isDocId, recentlySignedIn, isRole, emailText, approvalEmailHtml, rejectionEmailHtml, editRefusedEmailHtml, contactResponseEmailHtml, listingPhotoPaths, unusedPhotoPaths, melbourneDate, completedPhotoCutoff, COMPLETED_PHOTO_DAYS, UNPAID_STATUSES, DRAFT_LIFETIME_MS,
     isUnpaidListing, isExpiredDraft, refundablePayments, legacyStripePayments, storagePathFromUrl, SUPPORT_EMAIL, checkoutRedirectUrl,
+    adminNoticeEmailHtml,
 } = require('./lib/helpers');
 const square = require('./lib/square');
-const { createListingPayments } = require('./lib/listingPayments');
+const { createListingPayments, CheckoutLimitError } = require('./lib/listingPayments');
 const listingReview = require('./lib/listingReview');
 const { publicListing, listingAddress } = require('./lib/publicListing');
 const freeCodes = require('./lib/freeListingCodes');
@@ -43,15 +44,45 @@ const callable = (secrets, handler) => onCall({ secrets, enforceAppCheck: ENFORC
 // Square takes the listing fees (lib/square.js). Functions that talk to Square declare these.
 const SQUARE_SECRETS = ['SQUARE_ACCESS_TOKEN', 'SQUARE_LOCATION_ID', 'SQUARE_ENVIRONMENT'];
 let squareClient = null;
+
+// This Firebase project's ID (set by the Functions runtime).
+function firebaseProjectId() {
+    if (process.env.GCLOUD_PROJECT) return process.env.GCLOUD_PROJECT;
+    try {
+        return JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId;
+    } catch {
+        return undefined;
+    }
+}
+
+// The Square client. Fails closed: the live project must use Square production and every other
+// project the sandbox (lib/square.js environmentProblem), so staging can never take real money.
 function getSquare() {
     if (!squareClient) {
         const config = square.squareConfig();
         if (!config) {
             throw new HttpsError('failed-precondition', 'Payments are not configured');
         }
+        const problem = square.environmentProblem(config, firebaseProjectId());
+        if (problem) {
+            logger.error(`Square not used: ${problem}`);
+            throw new HttpsError('failed-precondition', 'Payments are not configured');
+        }
         squareClient = square.createSquareClient(config);
     }
     return squareClient;
+}
+
+// Logs a failed Square call without the request or response details (only the message and status).
+function logSquareError(what, error) {
+    logger.error(`${what}: ${error?.message}`, { status: error?.status ?? null });
+}
+
+// Emails the admin about something that needs doing by hand.
+async function emailAdmin(subject, lines) {
+    const sent = await sendEmail({ to: ADMIN_REVIEW_EMAIL, subject, html: adminNoticeEmailHtml({ heading: subject, lines, siteUrl: APP_URL }) });
+    if (!sent) logger.warn(`Email not sent (SendGrid not configured). Admin notice: ${subject}`);
+    return sent;
 }
 
 // Returns false (and sends nothing) when SendGrid isn't configured. Secret Manager can't hold an
@@ -151,7 +182,7 @@ async function deleteStorageFiles(paths) {
 }
 
 // Listing fees through Square (lib/listingPayments.js).
-const listingPayments = createListingPayments({ db, FieldValue, getSquare, logger, feeCents: LISTING_FEE_CENTS });
+const listingPayments = createListingPayments({ db, FieldValue, getSquare, logger, feeCents: LISTING_FEE_CENTS, notifyAdmin: emailAdmin });
 
 // ---------------------------------------------------------------------------
 // Listing fees
@@ -192,14 +223,17 @@ exports.createListingCheckout = callable(SQUARE_SECRETS, async (request) => {
         });
         return { url };
     } catch (error) {
-        logger.error('Square checkout error', error);
+        if (error instanceof CheckoutLimitError) {
+            throw new HttpsError('resource-exhausted', "You've started a lot of payments for this listing today. Please try again tomorrow, or contact us if you need help.");
+        }
+        logSquareError('Square checkout error', error);
         throw new HttpsError('internal', 'Failed to create checkout');
     }
 });
 
 // When the seller comes back to the Payment page from the Square checkout: check with Square
 // whether they paid, and record it. Only the listing ID comes from the browser.
-exports.verifyListingPayment = callable(SQUARE_SECRETS, async (request) => {
+exports.verifyListingPayment = callable([...SQUARE_SECRETS, 'SENDGRID_API_KEY'], async (request) => {
     const { uid } = requireAuth(request);
     await rateLimit(uid, 'verifyListingPayment', 20);
     const listing = await getOwnedListing(request.data?.saleId, uid);
@@ -208,7 +242,7 @@ exports.verifyListingPayment = callable(SQUARE_SECRETS, async (request) => {
     try {
         return await listingPayments.verifyReturn({ saleId: listing.id, userId: uid });
     } catch (error) {
-        logger.error(`Square payment check failed for listing ${listing.id}`, error);
+        logSquareError(`Square payment check failed for listing ${listing.id}`, error);
         throw new HttpsError('unavailable', "We couldn't check your payment just now. Please refresh the page to try again.");
     }
 });
@@ -217,21 +251,15 @@ exports.verifyListingPayment = callable(SQUARE_SECRETS, async (request) => {
 // functions/.env overrides it if the subscription uses a different address for this function.
 function squareWebhookUrl() {
     if (process.env.SQUARE_WEBHOOK_URL) return process.env.SQUARE_WEBHOOK_URL;
-    let projectId = process.env.GCLOUD_PROJECT;
-    if (!projectId) {
-        try {
-            projectId = JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId;
-        } catch {
-            projectId = undefined;
-        }
-    }
+    const projectId = firebaseProjectId();
     return projectId ? `https://${REGION}-${projectId}.cloudfunctions.net/squareWebhook` : null;
 }
 
 // Square webhook: records listing payments even if the seller closes the browser before coming
 // back to the site (always, in the iPhone app). Subscribe it in the Square Developer Console to
-// payment.created and payment.updated. Notifications without a valid signature are refused.
-exports.squareWebhook = onRequest({ secrets: [...SQUARE_SECRETS, 'SQUARE_WEBHOOK_SIGNATURE_KEY'] }, async (req, res) => {
+// payment.created, payment.updated and refund.updated. Notifications without a valid signature
+// are refused.
+exports.squareWebhook = onRequest({ secrets: [...SQUARE_SECRETS, 'SQUARE_WEBHOOK_SIGNATURE_KEY', 'SENDGRID_API_KEY'] }, async (req, res) => {
     const status = await listingPayments.handleWebhookRequest({
         method: req.method,
         rawBody: req.rawBody,
@@ -468,7 +496,8 @@ exports.sendApprovalEmail = callable(['SENDGRID_API_KEY'], async (request) => {
 // Tells the seller why their listing was rejected. Returns whether the email went out. Never
 // throws: the rejection and any refund have already happened, and the reason is on their profile.
 // `freeCode` is the free listing code the listing used, which the rejection gave back.
-async function emailRejection(saleId, listing, reason, refunded, freeCode) {
+// `refundState` is how far the refund got (rejectionEmailHtml).
+async function emailRejection(saleId, listing, reason, refunded, freeCode, refundState) {
     try {
         const to = listing.user_id ? await sellerEmail(listing.user_id) : null;
         if (!to) {
@@ -478,7 +507,7 @@ async function emailRejection(saleId, listing, reason, refunded, freeCode) {
         const sent = await sendEmail({
             to,
             subject: "Your garage sale listing wasn't approved",
-            html: rejectionEmailHtml({ title: listing.title, reason, refunded, freeCode, siteUrl: APP_URL }),
+            html: rejectionEmailHtml({ title: listing.title, reason, refunded, refundState, freeCode, siteUrl: APP_URL }),
         });
         if (!sent) logger.warn(`Email not sent (SendGrid not configured). Rejection of listing ${saleId}`);
         return sent;
@@ -513,28 +542,41 @@ exports.rejectListing = callable([...SQUARE_SECRETS, 'SENDGRID_API_KEY'], async 
     const payments = paymentSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const refunds = [];
     for (const payment of refundablePayments(payments)) {
-        const cents = Math.round((payment.amount || 0) * 100);
-        const refund = await listingPayments.refundPayment(payment.id, payment.transaction_id, cents, saleId);
-        refunds.push({ paymentId: payment.id, refundId: refund?.id ?? null, amount: payment.amount });
+        const result = await listingPayments.refundRecord(payment.id, saleId);
+        refunds.push({ paymentId: payment.id, status: result.status, refundIds: result.refunds.map((r) => r.refund_id), amount: payment.amount });
     }
     // Fees paid through Stripe before the move to Square need a refund by hand.
-    const manualRefunds = legacyStripePayments(payments).map((payment) => payment.id);
+    const stripePayments = legacyStripePayments(payments);
+    const manualRefunds = stripePayments.map((payment) => payment.id);
     if (manualRefunds.length) {
         logger.warn(`Listing ${saleId} rejected: refund Stripe payments ${manualRefunds.join(', ')} by hand`);
+        try {
+            await emailAdmin('Stripe refund needed by hand', [
+                `Listing ${saleId} was rejected, and its listing fee was paid through Stripe before the move to Square.`,
+                ...stripePayments.map((p) => `Payment ${p.id}: A$${Number(p.amount || 0).toFixed(2)}, Stripe transaction ${p.transaction_id || 'unknown'}.`),
+                'Refund it in the Stripe Dashboard (search for the transaction ID). The seller has been told their refund is being arranged.',
+            ]);
+        } catch (error) {
+            logger.error(`Stripe refund email failed for listing ${saleId}: ${error.message}`);
+        }
     }
+    // How far the refund got, for the seller's email: by hand if anything needs doing by hand.
+    let refundState = 'started';
+    if (manualRefunds.length || refunds.some((r) => r.status === 'refund_failed')) refundState = 'arranged';
+    else if (refunds.length && refunds.every((r) => r.status === 'refunded')) refundState = 'completed';
     // A listing published with a free listing code gets the code back instead.
     const returnedCodes = (await Promise.all(payments.map((payment) => returnFreeCode(payment, saleId)))).filter(Boolean);
 
     await listingRef.update({
         status: 'rejected',
         rejection_reason: reason,
-        ...(refunds.length || returnedCodes.length ? { payment_status: 'refunded' } : {}),
+        ...(refunds.length || returnedCodes.length || manualRefunds.length ? { payment_status: 'refunded' } : {}),
     });
     await audit('rejectListing', adminUid, { saleId, reason, refunds, returnedCodes, manualRefunds });
 
     const refunded = refunds.reduce((total, r) => total + (r.amount || 0), 0);
-    const emailed = await emailRejection(saleId, listing.data(), reason, refunded, returnedCodes[0]);
-    return { success: true, refunded, returnedCodes, emailed };
+    const emailed = await emailRejection(saleId, listing.data(), reason, refunded, returnedCodes[0], refundState);
+    return { success: true, refunded, refundState, manualRefunds: manualRefunds.length, returnedCodes, emailed };
 });
 
 // Refuse a seller's changes to their live listing and tell them why (admin only). The listing

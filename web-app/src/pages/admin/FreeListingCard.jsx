@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { format, parseISO } from 'date-fns';
 import { firebase } from '@/api/firebaseClient';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { AU_DATE, formatAud } from '@/lib/format';
 import { LISTING_FEE_AUD } from '@/lib/pricing';
@@ -13,6 +13,7 @@ import { STATES } from '../createListing/listingForm';
 import {
     ALL_STATES_PERIOD, isFreePeriodActive, freePeriodsFromSettings, freePeriodsToSettings, freePeriodProblem,
 } from './adminStats';
+import { TabHeader } from './adminUi';
 
 const STATE_CODES = STATES.map(([code]) => code);
 const PERIOD_NAMES = { [ALL_STATES_PERIOD]: 'All of Australia', ...Object.fromEntries(STATES) };
@@ -35,16 +36,16 @@ function PeriodRow({ id, name, period, onChange }) {
     else if (period.active) dot = 'bg-blue-400';
 
     return (
-        <div className="p-4 bg-slate-50 rounded-xl space-y-3">
+        <div className="p-3 sm:p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
             <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                     <div className={`w-3 h-3 shrink-0 rounded-full ${dot}`} />
                     <div className="min-w-0">
                         <p className="font-medium text-navy">{name}</p>
-                        <p className="text-sm text-slate-500">{periodStatus(period)}</p>
+                        <p className="text-sm text-slate-600">{periodStatus(period)}</p>
                     </div>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <label className="relative inline-flex h-11 items-center cursor-pointer shrink-0">
                     <input
                         type="checkbox"
                         aria-label={`Free listings: ${name}`}
@@ -52,7 +53,7 @@ function PeriodRow({ id, name, period, onChange }) {
                         onChange={(e) => onChange({ ...period, active: e.target.checked })}
                         className="sr-only peer"
                     />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-100 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-navy"></div>
+                    <div className="w-11 h-6 bg-slate-200 peer-focus-visible:ring-2 peer-focus-visible:ring-navy peer-focus-visible:ring-offset-2 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[12px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-navy"></div>
                 </label>
             </div>
 
@@ -139,19 +140,14 @@ export default function FreeListingCard({ appSettings }) {
 
     return (
         <Card>
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                    <Settings className="w-5 h-5" />
-                    Free Listing Periods
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
+            <TabHeader icon={Settings} title="Free Listing Periods" />
+            <CardContent className="p-4 sm:p-5 space-y-5">
                 <div className="space-y-2">
                     <p className="text-sm text-slate-600">
                         A new listing is free when its sale starts inside a period that is switched on, either for all of
                         Australia or for the state the sale is in. Free listings still wait for approval.
                     </p>
-                    <p className={`text-sm font-medium ${freeToday.length > 0 ? 'text-green-700' : 'text-slate-500'}`}>
+                    <p className={`text-sm font-medium ${freeToday.length > 0 ? 'text-green-800' : 'text-slate-600'}`}>
                         {todaySummary}
                     </p>
                 </div>
@@ -178,7 +174,7 @@ export default function FreeListingCard({ appSettings }) {
                     </div>
                 </div>
 
-                <Button onClick={handleSave} disabled={saveMutation.isPending} className="bg-navy hover:bg-navy-dark">
+                <Button onClick={handleSave} disabled={saveMutation.isPending} className="h-11 w-full sm:w-auto bg-navy hover:bg-navy-dark">
                     {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                     Save Settings
                 </Button>

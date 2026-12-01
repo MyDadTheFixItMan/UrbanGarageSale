@@ -2,12 +2,17 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Square's Mobile Payments SDK (Tap to Pay on Android).
+        maven { url = uri("https://sdk.squareup.com/public/android/") }
     }
-    // flutter_stripe (stripe_android, compileOnly as of 14.x) declares Stripe's card push-provisioning library (adding cards to Google
-    // Wallet), which depends on Google's private play-services-tapandpay artifact. The app doesn't
-    // use push provisioning, and the artifact isn't published, so release builds can't resolve it.
+    // Square's SDK uses full protobuf (protobuf-java 3.25), Firestore uses protobuf-javalite 4.x,
+    // and both contain the same classes, so the build fails with duplicate classes
+    // (github.com/square/mobile-payments-sdk-flutter/issues/13, open). protobuf-java 4.x runs both
+    // lite code (Firestore) and 3.x full code (Square, via GeneratedMessageV3), so use only that.
+    // Must be checked on a real phone: Firestore reads and a sandbox payment.
     configurations.configureEach {
-        exclude(group = "com.google.android.gms", module = "play-services-tapandpay")
+        exclude(group = "com.google.protobuf", module = "protobuf-javalite")
+        resolutionStrategy.force("com.google.protobuf:protobuf-java:4.36.1")
     }
 }
 

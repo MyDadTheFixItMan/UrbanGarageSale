@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -9,6 +10,19 @@ plugins {
 // The Play Store signing key is read from android/key.properties (not in git): storeFile,
 // storePassword, keyAlias and keyPassword.
 val keyPropertiesFile = rootProject.file("key.properties")
+
+// Square's Mobile Payments SDK, also used directly by MainApplication to start it at launch.
+// Keep in step with the version square_mobile_payments_sdk (pubspec.yaml) is built against.
+val squareSdkVersion = "2.7.0"
+
+// --dart-define values (Flutter passes them base64 encoded). The Square application ID is
+// public, not a secret: SQUARE_APPLICATION_ID, the same value the Dart code reads.
+val dartDefines: Map<String, String> = (project.findProperty("dart-defines") as String? ?: "")
+    .split(",")
+    .filter { it.isNotBlank() }
+    .map { String(Base64.getDecoder().decode(it)) }
+    .filter { it.contains("=") }
+    .associate { it.substringBefore("=") to it.substringAfter("=") }
 val keyProperties = Properties().apply {
     if (keyPropertiesFile.exists()) keyPropertiesFile.inputStream().use { load(it) }
 }
@@ -29,9 +43,11 @@ android {
         applicationId = "com.example.urbangarageSale"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // Stripe Terminal (Tap to Pay on Android) needs Android 8.0 or later.
-        minSdk = maxOf(flutter.minSdkVersion, 26)
-        targetSdk = flutter.targetSdkVersion
+        // Square's Mobile Payments SDK (Tap to Pay on Android) needs Android 9 or later, and
+        // supports target SDK 36 at most.
+        minSdk = maxOf(flutter.minSdkVersion, 28)
+        targetSdk = minOf(flutter.targetSdkVersion, 36)
+        resValue("string", "square_application_id", dartDefines["SQUARE_APPLICATION_ID"] ?: "")
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -51,8 +67,26 @@ android {
         release {
             // Without key.properties, test APKs and `flutter run --release` use the debug keys.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Square's SDK doesn't support code shrinking (it can strip code the SDK needs).
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
+
+    buildFeatures {
+        // square_application_id (defaultConfig) is a generated string resource.
+        resValues = true
+    }
+
+    packaging {
+        resources {
+            pickFirsts.add("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+        }
+    }
+}
+
+dependencies {
+    implementation("com.squareup.sdk:mobile-payments-sdk:$squareSdkVersion")
 }
 
 // App bundles go to the Play Store, so they must never be signed with the public debug keys.

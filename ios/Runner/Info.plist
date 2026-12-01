@@ -45,20 +45,17 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
-	<!-- Stripe Terminal Bluetooth Permissions -->
-	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>We need Bluetooth to connect to payment readers and accept card payments</string>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>We need Bluetooth to connect to payment readers and accept card payments</string>
-	<key>NSBluetoothCentralUsageDescription</key>
-	<string>We need Bluetooth to connect to payment readers</string>
+	<!-- Square Mobile Payments SDK (Square requires all three keys, even though Urban Pay only
+	     uses Tap to Pay on iPhone, not Square's Bluetooth or headphone-jack card readers). -->
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Stripe checks where card payments are taken, so Tap to Pay needs your location while you take a payment.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>We need local network access to connect to payment readers</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_stripe_terminal._tcp</string>
-	</array>
+	<string>Square checks where card payments are taken, so Tap to Pay needs your location while you take a payment.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Square uses Bluetooth to connect to Square card readers.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Some Square card readers connect through the headphone socket.</string>
+	<!-- The build's --dart-define values (base64, comma separated). AppDelegate reads
+	     SQUARE_APPLICATION_ID from them to start Square's SDK. -->
+	<key>DartDefines</key>
+	<string>$(DART_DEFINES)</string>
 </dict>
 </plist>

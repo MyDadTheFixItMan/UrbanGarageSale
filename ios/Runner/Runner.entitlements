@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Tap to Pay on iPhone. Apple must grant this entitlement to the developer account first
+	     (developer.apple.com/tap-to-pay). Until then this file is NOT set as the Runner target's
+	     Code Signing Entitlements, because signing with an entitlement the account doesn't have
+	     fails. Once granted: Xcode > Runner > Signing & Capabilities > + Tap to Pay on iPhone
+	     (or set CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements). -->
+	<key>com.apple.developer.proximity-reader.payment.acceptance</key>
+	<true/>
+</dict>
+</plist>

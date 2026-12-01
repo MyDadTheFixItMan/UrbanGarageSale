@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 
 // Shown to everyone, signed in or not (App Store rules ask for published contact details).
-const SUPPORT_EMAIL = 'support@urbangaragesales.com.au';
+const SUPPORT_EMAIL = 'admin@urbangaragesales.com.au';
 
 export default function Contact() {
     const [promoIndex, setPromoIndex] = useState(0);

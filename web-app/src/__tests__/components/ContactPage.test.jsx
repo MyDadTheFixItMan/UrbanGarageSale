@@ -14,7 +14,7 @@ describe('Contact page', () => {
 
   it('shows the support email to everyone, signed in or not', () => {
     render(<Contact />);
-    const link = screen.getByRole('link', { name: 'support@urbangaragesales.com.au' });
-    expect(link).toHaveAttribute('href', 'mailto:support@urbangaragesales.com.au');
+    const link = screen.getByRole('link', { name: 'admin@urbangaragesales.com.au' });
+    expect(link).toHaveAttribute('href', 'mailto:admin@urbangaragesales.com.au');
   });
 });

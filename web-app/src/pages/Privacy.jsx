@@ -142,7 +142,7 @@ export default function Privacy() {
 
                             <div>
                                 <h3 className="font-bold text-navy-dark mt-6 mb-2">8. Complaints and Contact</h3>
-                                <p>To request access or correction of personal information, or to make a privacy complaint, contact Urban Garage Sales at support@urbangaragesales.com.au.</p>
+                                <p>To request access or correction of personal information, or to make a privacy complaint, contact Urban Garage Sales at admin@urbangaragesales.com.au.</p>
                                 <p className="mt-2">We aim to respond within 30 days. If you are not satisfied with our response, you may contact the Office of the Australian Information Commissioner (OAIC) at www.oaic.gov.au or on 1300 363 992.</p>
                             </div>
                         </div>

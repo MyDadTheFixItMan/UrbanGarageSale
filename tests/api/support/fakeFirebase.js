@@ -65,7 +65,7 @@ export function createFakeFirebase({ users = {} } = {}) {
             if (a === undefined) return false;
             return op === '==' ? a === b : op === '<=' ? a <= b : op === '<' ? a < b : op === '>=' ? a >= b : a > b;
           });
-          if (ok) docs.push(snapshot(id, data));
+          if (ok) docs.push({ ...snapshot(id, data), ref: docRef(collection, id) });
           if (docs.length >= max) break;
         }
         return { size: docs.length, docs, empty: docs.length === 0 };

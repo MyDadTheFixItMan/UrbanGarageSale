@@ -10,12 +10,11 @@ import { rateLimit } from '../_shared/rateLimit.js';
 import { getLiveGarageSale } from '../_shared/sales.js';
 import { appFeeCents } from '../_shared/fees.js';
 import { loadConnection } from '../_shared/squareAccounts.js';
+import { ATTEMPTS } from '../_shared/cardSales.js';
 import {
   HttpError, readJsonBody, requireUser, requireSecondFactor, parseAudAmount, toCents, cleanText, sendError,
   MAX_CARD_AUD_AMOUNT,
 } from '../_shared/http.js';
-
-export const ATTEMPTS = 'urbanPayAttempts';
 
 // Square's reference_id holds up to 40 characters; this is 35, and a valid Firestore ID.
 export function newReferenceId() {

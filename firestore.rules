@@ -146,6 +146,10 @@ service cloud.firestore {
               // Urban Pay's Square connection status, set by the API (api/_shared/squareAccounts.js).
               'cardPaymentsEnabled', 'squareMerchantId', 'squareBusinessName', 'squareLocationName',
               'squareStatus', 'squareConnectedAt',
+              // Old Stripe Connect fields, kept server-only until scripts/cleanup-stripe-profile-fields.mjs
+              // has removed them from every profile.
+              'stripeConnectId', 'stripeAccountType', 'stripeConnectSetup', 'stripeBusinessName',
+              'stripeBusinessType', 'stripeCountry', 'stripeEmail', 'linkedAt',
               // Set by the weekly sales email (functions/index.js sendWeeklySalesEmail).
               'unsubscribe_token', 'last_weekly_email'];
     }
@@ -442,6 +446,7 @@ service cloud.firestore {
     }
 
     // oauth_states, auditLog, rateLimits, squareConnections (sellers' encrypted Square tokens),
-    // urbanPayAttempts and anything not listed above: no client access (Admin SDK only).
+    // urbanPayAttempts, squareRevocations and anything not listed above: no client access
+    // (Admin SDK only).
   }
 }

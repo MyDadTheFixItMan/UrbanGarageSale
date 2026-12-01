@@ -1059,6 +1059,18 @@ async function deleteAccountData(userId) {
     await deleteQueryInBatches(db.collection('saleStats').where('sellerId', '==', userId));
     await deleteQueryInBatches(db.collection('contactMessages').where('user_id', '==', userId));
     await deleteQueryInBatches(db.collection('terminalLocations').where('sellerId', '==', userId));
+    // Urban Pay's Square connection: the encrypted tokens and card payment approvals go, and the
+    // API's daily job ends our access to their Square account (it has the Square app secret).
+    const squareConnection = (await db.collection('squareConnections').doc(userId).get()).data();
+    if (squareConnection?.merchantId) {
+        await db.collection('squareRevocations').doc(String(squareConnection.merchantId)).set({
+            merchantId: squareConnection.merchantId,
+            environment: squareConnection.environment || null,
+            requestedAt: new Date(),
+        });
+    }
+    await db.collection('squareConnections').doc(userId).delete();
+    await deleteQueryInBatches(db.collection('urbanPayAttempts').where('sellerId', '==', userId));
     if (email) {
         await deleteQueryInBatches(db.collection('contactMessages').where('email', '==', email));
     }

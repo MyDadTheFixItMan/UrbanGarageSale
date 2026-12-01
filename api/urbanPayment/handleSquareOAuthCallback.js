@@ -7,7 +7,7 @@ import { HttpError, readJsonBody, requireUser, requireSecondFactor, sendError } 
 import { applyCors, getTrustedOrigin } from '../_shared/security.js';
 import { rateLimit } from '../_shared/rateLimit.js';
 import {
-  obtainTokenFromCode, squareRequest, pickPaymentLocation, revokeAuthorization, decryptToken, SquareApiError,
+  obtainTokenFromCode, squareRequest, pickPaymentLocation, revokeAuthorization, SquareApiError,
 } from '../_shared/square.js';
 import { saveConnection, loadConnection } from '../_shared/squareAccounts.js';
 
@@ -75,18 +75,21 @@ export default async function handler(req, res) {
       squareRequest('/v2/merchants/me', { auth: token.access_token }),
       squareRequest('/v2/locations', { auth: token.access_token }),
     ]);
+    const previous = await loadConnection(uid);
     const location = merchant?.country === 'AU' ? pickPaymentLocation(locations, merchant.main_location_id) : null;
     if (!location) {
-      // Don't keep access we can't use.
-      await revokeAuthorization(token.access_token).catch(() => {});
+      // Don't keep access we can't use. If it's the account already connected, revoking would
+      // also end that connection, so leave it; the status check shows it can't take cards.
+      if (previous?.merchantId !== token.merchant_id) {
+        await revokeAuthorization(token.merchant_id).catch(() => {});
+      }
       throw new HttpError(409, 'Urban Pay needs an Australian Square account that can take card payments. Finish setting up card payments in Square, then connect again.');
     }
 
     // Connecting a different Square account replaces the old one, whose access is ended.
-    const previous = await loadConnection(uid);
     await saveConnection(uid, token, { merchant, location });
     if (previous && previous.merchantId !== token.merchant_id) {
-      await revokeAuthorization(decryptToken(previous.accessToken)).catch(() => {});
+      await revokeAuthorization(previous.merchantId).catch(() => {});
     }
 
     return res.status(200).json({

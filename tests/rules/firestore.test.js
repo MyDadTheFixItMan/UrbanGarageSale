@@ -79,7 +79,7 @@ test('users cannot set role, 2FA or Square (card payments) fields on their profi
   await seed('users/alice', { full_name: 'Alice', role: 'user' });
   const db = as.user('alice');
   for (const field of ['role', 'two_fa_enabled', 'cardPaymentsEnabled', 'squareMerchantId', 'squareBusinessName',
-    'squareLocationName', 'squareStatus', 'squareConnectedAt']) {
+    'squareLocationName', 'squareStatus', 'squareConnectedAt', 'stripeConnectId', 'stripeAccountType', 'linkedAt']) {
     await assertFails(updateDoc(doc(db, 'users/alice'), { [field]: field === 'role' ? 'admin' : true }), field);
   }
   await assertSucceeds(updateDoc(doc(db, 'users/alice'), { full_name: 'Alice B', phone: '+61412345678' }));
@@ -583,12 +583,13 @@ test('auditLog, oauth_states, rateLimits and the Square token and payment record
   await seed('auditLog/a', { action: 'setUserRole' });
   await seed('squareConnections/alice', { accessToken: 'v1.encrypted', merchantId: 'M1' });
   await seed('urbanPayAttempts/ugsref', { sellerId: 'alice', amountCents: 2000 });
-  for (const path of ['squareConnections/alice', 'urbanPayAttempts/ugsref']) {
+  await seed('squareRevocations/M1', { merchantId: 'M1' });
+  for (const path of ['squareConnections/alice', 'urbanPayAttempts/ugsref', 'squareRevocations/M1']) {
     // Not even the seller the record belongs to.
     await assertFails(getDoc(doc(as.seller('alice'), path)), path);
     await assertFails(setDoc(doc(as.seller('alice'), path), { x: 1 }), path);
   }
-  for (const path of ['auditLog/a', 'oauth_states/s', 'rateLimits/r', 'squareConnections/alice', 'urbanPayAttempts/ugsref']) {
+  for (const path of ['auditLog/a', 'oauth_states/s', 'rateLimits/r', 'squareConnections/alice', 'urbanPayAttempts/ugsref', 'squareRevocations/M1']) {
     await assertFails(getDoc(doc(as.admin(), path)), path);
     await assertFails(setDoc(doc(as.admin(), path), { x: 1 }), path);
   }

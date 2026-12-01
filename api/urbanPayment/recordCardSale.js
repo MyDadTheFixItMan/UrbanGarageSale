@@ -1,19 +1,15 @@
 // Records a completed Tap to Pay sale. The app sends the Square payment ID and the reference ID
 // startCardPayment issued; the server fetches the payment from Square with the seller's token
-// and only records it if it matches what was approved (amount, location, fee, completed). The
-// amount and fee come from Square, never the app, and each payment is recorded once.
+// and only records it if it matches what was approved (a contactless card payment, captured, not
+// refunded, for the approved amount, fee and location, within an hour of approval). The amount
+// and fee come from Square, never the app, and each payment and each approval is recorded once.
 import { getFirebaseAdmin } from '../_shared/firebase-admin.js';
 import { applyCors, getTrustedOrigin } from '../_shared/security.js';
-import { HttpError, readJsonBody, requireUser, requireSecondFactor, cleanText, isDocId, sendError } from '../_shared/http.js';
-import { writeSaleWithStats, assertOwnsGarageSale } from '../_shared/sales.js';
+import { HttpError, readJsonBody, requireUser, requireSecondFactor, isDocId, sendError } from '../_shared/http.js';
 import { rateLimit } from '../_shared/rateLimit.js';
-import {
-  squareRequest, isSquarePaymentId, assertPaymentMatchesAttempt, processingFeeCents, SquareApiError,
-} from '../_shared/square.js';
+import { squareRequest, isSquarePaymentId, SquareApiError } from '../_shared/square.js';
 import { withSellerToken } from '../_shared/squareAccounts.js';
-import { ATTEMPTS } from './startCardPayment.js';
-
-const cents = (n) => Math.round(n) / 100;
+import { ATTEMPTS, recordVerifiedCardSale } from '../_shared/cardSales.js';
 
 export default async function handler(req, res) {
   applyCors(res, getTrustedOrigin(req.headers.origin), 'POST, OPTIONS');
@@ -39,14 +35,11 @@ export default async function handler(req, res) {
       throw new HttpError(400, 'A valid reference ID is required');
     }
 
-    const db = getFirebaseAdmin().firestore();
-    const attemptRef = db.collection(ATTEMPTS).doc(referenceId);
-    const attempt = (await attemptRef.get()).data();
+    // Checked again inside the recording transaction; this early check avoids asking Square
+    // about payments for someone else's approval.
+    const attempt = (await getFirebaseAdmin().firestore().collection(ATTEMPTS).doc(referenceId).get()).data();
     if (!attempt || attempt.sellerId !== uid) {
       throw new HttpError(403, 'This payment does not belong to your account');
-    }
-    if (attempt.paymentId && attempt.paymentId !== paymentId) {
-      throw new HttpError(409, 'This sale has already been recorded with a different payment');
     }
 
     let payment;
@@ -58,37 +51,11 @@ export default async function handler(req, res) {
       }
       throw error;
     }
-    assertPaymentMatchesAttempt(payment, { ...attempt, referenceId });
-    await assertOwnsGarageSale(uid, attempt.garageSaleId);
-
-    const amountCents = payment.amount_money.amount;
-    const feeCents = payment.app_fee_money?.amount || 0;
-    const squareFeeCents = processingFeeCents(payment);
-    const amount = cents(amountCents);
-    const applicationFee = cents(feeCents);
-    const netEarnings = cents(amountCents - feeCents - (squareFeeCents || 0));
-
-    const { saleId, duplicate } = await writeSaleWithStats({
-      saleDocId: `sq_${paymentId}`,
-      sale: {
-        sellerId: uid,
-        garageSaleId: attempt.garageSaleId,
-        amount,
-        currency: 'AUD',
-        description: cleanText(body.description, 100, attempt.description || 'Card Payment'),
-        paymentMethod: 'tap_to_pay',
-        squarePaymentId: paymentId,
-        squareReferenceId: referenceId,
-        ...(payment.receipt_url ? { receiptUrl: String(payment.receipt_url).slice(0, 500) } : {}),
-        status: 'completed',
-        applicationFee,
-        ...(squareFeeCents !== null ? { squareFee: cents(squareFeeCents) } : {}),
-        netEarnings,
-      },
-    });
-    if (!attempt.paymentId) {
-      await attemptRef.set({ paymentId, recordedAt: getFirebaseAdmin().firestore.Timestamp.now() }, { merge: true });
+    if (payment?.id !== paymentId) {
+      throw new HttpError(404, 'Square has no record of this payment');
     }
+
+    const { saleId, duplicate, sale } = await recordVerifiedCardSale({ uid, referenceId, attempt, payment, description: body.description });
 
     return res.status(200).json({
       success: true,
@@ -97,11 +64,11 @@ export default async function handler(req, res) {
       saleId,
       receiptUrl: payment.receipt_url || null,
       saleData: {
-        amount,
+        amount: sale.amount,
         currency: 'AUD',
-        applicationFee: applicationFee.toFixed(2),
-        squareFee: squareFeeCents !== null ? cents(squareFeeCents).toFixed(2) : null,
-        netEarnings: netEarnings.toFixed(2),
+        applicationFee: Number(sale.applicationFee || 0).toFixed(2),
+        squareFee: sale.squareFee !== undefined ? Number(sale.squareFee).toFixed(2) : null,
+        netEarnings: Number(sale.netEarnings || 0).toFixed(2),
       },
     });
   } catch (error) {

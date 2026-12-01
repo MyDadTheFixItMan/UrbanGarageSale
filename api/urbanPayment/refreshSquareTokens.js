@@ -1,9 +1,13 @@
-// Daily job (Vercel Cron, see vercel.json): renews sellers' Square access tokens that are 6 or
-// more days old, so they never reach Square's 30-day expiry even if the seller doesn't open
-// Urban Pay. Vercel calls it with "Authorization: Bearer <CRON_SECRET>"; anyone else gets 401.
+// Daily job (Vercel Cron, see vercel.json). Vercel calls it with "Authorization: Bearer
+// <CRON_SECRET>"; anyone else gets 401. It:
+//  - renews sellers' Square access tokens not tried for 6 or more days, so they never reach
+//    Square's 30-day expiry even if the seller doesn't open Urban Pay;
+//  - records card payments the app took but never reported (cardSales.js);
+//  - ends access to the Square accounts of deleted accounts (squareRevocations).
 import crypto from 'crypto';
 import { sendError } from '../_shared/http.js';
-import { refreshDueConnections } from '../_shared/squareAccounts.js';
+import { refreshDueConnections, processRevocations } from '../_shared/squareAccounts.js';
+import { reconcileUnrecordedSales } from '../_shared/cardSales.js';
 
 export function isCronRequest(authorization, secret = process.env.CRON_SECRET) {
   if (!secret || typeof authorization !== 'string') return false;
@@ -22,10 +26,14 @@ export default async function handler(req, res) {
   }
 
   try {
-    const result = await refreshDueConnections();
-    if (result.failed > 0) {
+    const result = {
+      ...await refreshDueConnections(),
+      ...await reconcileUnrecordedSales(),
+      ...await processRevocations(),
+    };
+    if (result.failed > 0 || result.reconcileFailed > 0 || result.revocationsFailed > 0) {
       // Square asks partners to notice failed renewals; this reaches Error Reporting.
-      throw new Error(`Square token renewal failed for ${result.failed} of ${result.checked} sellers`);
+      throw new Error(`Urban Pay daily job had failures: ${JSON.stringify(result)}`);
     }
     return res.status(200).json({ success: true, ...result });
   } catch (error) {

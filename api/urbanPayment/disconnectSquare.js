@@ -5,7 +5,7 @@ import { getFirebaseAdmin } from '../_shared/firebase-admin.js';
 import { HttpError, requireUser, requireSecondFactor, sendError } from '../_shared/http.js';
 import { applyCors, getTrustedOrigin } from '../_shared/security.js';
 import { rateLimit } from '../_shared/rateLimit.js';
-import { revokeAuthorization, decryptToken, SquareApiError } from '../_shared/square.js';
+import { revokeAuthorization, SquareApiError } from '../_shared/square.js';
 import { CONNECTIONS, clearConnection } from '../_shared/squareAccounts.js';
 
 export default async function handler(req, res) {
@@ -23,15 +23,10 @@ export default async function handler(req, res) {
     await rateLimit(uid, 'disconnectSquare', 5);
 
     const connection = (await getFirebaseAdmin().firestore().collection(CONNECTIONS).doc(uid).get()).data();
-    let accessToken = null;
-    try {
-      accessToken = connection?.accessToken ? decryptToken(connection.accessToken) : null;
-    } catch {
-      // Unreadable (the encryption key changed): the seller can still remove the app in Square.
-    }
-    if (accessToken) {
+    if (connection?.merchantId) {
       try {
-        await revokeAuthorization(accessToken);
+        // By merchant ID, so it works even if the stored token has expired.
+        await revokeAuthorization(connection.merchantId);
       } catch (error) {
         // Already revoked or expired on Square's side: nothing left to end.
         if (!(error instanceof SquareApiError && error.status < 500)) {

@@ -2,10 +2,10 @@
 // show accurately: the token is valid (renewed if due) and the payment location is still active
 // and able to take cards. Keeps cardPaymentsEnabled on the profile in step with the answer.
 import { getFirebaseAdmin } from '../_shared/firebase-admin.js';
-import { HttpError, requireUser, sendError } from '../_shared/http.js';
+import { HttpError, requireUser, requireSecondFactor, sendError } from '../_shared/http.js';
 import { applyCors, getTrustedOrigin } from '../_shared/security.js';
 import { rateLimit } from '../_shared/rateLimit.js';
-import { squareRequest } from '../_shared/square.js';
+import { squareRequest, SquareApiError } from '../_shared/square.js';
 import { loadConnection, withSellerToken } from '../_shared/squareAccounts.js';
 
 export function locationCanTakeCards(location) {
@@ -23,7 +23,8 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { uid } = await requireUser(req);
+    // Sellers with a Square connection have 2FA on, so their sessions always have the SMS step.
+    const { uid } = requireSecondFactor(await requireUser(req));
     await rateLimit(uid, 'verifySquareConnectStatus', 30);
     const userRef = getFirebaseAdmin().firestore().collection('users').doc(uid);
 
@@ -40,7 +41,9 @@ export default async function handler(req, res) {
       if (error instanceof HttpError && error.status === 403) {
         return res.status(200).json({ success: true, connected: true, cardPaymentsEnabled: false, status: 'needs_reconnect' });
       }
-      throw error;
+      // The location was deleted in Square.
+      if (!(error instanceof SquareApiError && error.status === 404)) throw error;
+      location = null;
     }
 
     const enabled = locationCanTakeCards(location);

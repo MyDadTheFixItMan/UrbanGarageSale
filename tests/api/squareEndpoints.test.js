@@ -18,6 +18,7 @@ import refreshSquareTokens from '../../api/urbanPayment/refreshSquareTokens.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const ENV = {
+  SQUARE_ENVIRONMENT: 'sandbox',
   SQUARE_APPLICATION_ID: 'sandbox-sq0idb-app',
   SQUARE_APPLICATION_SECRET: 'app-secret',
   SQUARE_TOKEN_ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'),
@@ -32,7 +33,7 @@ const savedEnv = {};
 
 beforeEach(() => {
   for (const [k, v] of Object.entries(ENV)) { savedEnv[k] = process.env[k]; process.env[k] = v; }
-  for (const k of ['SQUARE_ENVIRONMENT', 'APP_CHECK_ENFORCE', 'URBAN_PAY_APP_FEE_PERCENT', 'URBAN_PAY_APP_FEE_FIXED_CENTS']) {
+  for (const k of ['APP_CHECK_ENFORCE', 'URBAN_PAY_APP_FEE_PERCENT', 'URBAN_PAY_APP_FEE_FIXED_CENTS']) {
     savedEnv[k] = process.env[k];
     delete process.env[k];
   }
@@ -67,6 +68,7 @@ function seedConnectedSeller(uid = 'alice', { refreshedAgoMs = DAY, cardPayments
     refreshToken: encryptToken(`refresh-${uid}`),
     expiresAt: fb.Timestamp.fromMillis(Date.now() + 29 * DAY),
     refreshedAt: fb.Timestamp.fromMillis(Date.now() - refreshedAgoMs),
+    lastRefreshAttemptAt: fb.Timestamp.fromMillis(Date.now() - refreshedAgoMs),
     merchantId: `M-${uid}`,
     locationId: 'LOC1',
     locationName: 'Garage',
@@ -222,7 +224,8 @@ test('disconnecting revokes access with Square and deletes the stored tokens', a
   seedConnectedSeller();
   square = mockSquareFetch({ 'POST /oauth2/revoke': ({ headers, body }) => {
     assert.equal(headers.Authorization, 'Client app-secret');
-    assert.equal(body.access_token, 'access-alice');
+    // By merchant, so it works even if the stored token has expired.
+    assert.deepEqual(body, { client_id: 'sandbox-sq0idb-app', merchant_id: 'M-alice' });
     return { success: true };
   } });
   assert.equal((await call(disconnectSquare, { uid: 'nofa' })).statusCode, 403);
@@ -231,6 +234,9 @@ test('disconnecting revokes access with Square and deletes the stored tokens', a
   assert.equal(doc('squareConnections/alice'), undefined);
   assert.equal(doc('users/alice').cardPaymentsEnabled, false);
   assert.equal(doc('users/alice').squareStatus, 'disconnected');
+  for (const field of ['squareMerchantId', 'squareBusinessName', 'squareLocationName', 'squareConnectedAt']) {
+    assert.equal(doc('users/alice')[field], undefined, field);
+  }
 });
 
 // ---------- Taking a payment ----------
@@ -242,6 +248,7 @@ test('the phone gets a 24-hour payments-only token, never the stored tokens', as
     assert.equal(body.refresh_token, 'refresh-alice');
     assert.equal(body.short_lived, true);
     assert.ok(!body.scopes.includes('PAYMENTS_READ'));
+    assert.ok(!body.scopes.includes('PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS'), 'no fee configured');
     return { access_token: 'EAAA-device', refresh_token: 'refresh-alice', expires_at: new Date(Date.now() + DAY).toISOString(), short_lived: true };
   } });
   const res = await call(authorizeSquareDevice, { uid: 'alice', body: { garageSaleId: 'sale-alice' } });
@@ -320,6 +327,9 @@ const squarePayment = (referenceId, overrides = {}) => ({
   status: 'COMPLETED',
   amount_money: { amount: 2000, currency: 'AUD' },
   processing_fee: [{ amount_money: { amount: -32, currency: 'AUD' } }],
+  source_type: 'CARD',
+  card_details: { status: 'CAPTURED', entry_method: 'CONTACTLESS' },
+  created_at: new Date().toISOString(),
   receipt_url: 'https://squareup.com/receipt/preview/PAYMENT123456789',
   ...overrides,
 });
@@ -403,6 +413,8 @@ test('a stored token older than 7 days is renewed before Square is asked about t
 test('the renewal job only runs for Vercel Cron and renews tokens that are due', async () => {
   seedConnectedSeller('alice', { refreshedAgoMs: 7 * DAY });
   seedConnectedSeller('bob', { refreshedAgoMs: DAY });
+  seedConnectedSeller('carol', { refreshedAgoMs: 9 * DAY });
+  seed('squareConnections/carol', { ...doc('squareConnections/carol'), needsReconnect: true });
   square = mockSquareFetch({ 'POST /oauth2/token': ({ body }) => {
     assert.equal(body.refresh_token, 'refresh-alice');
     return { access_token: 'access-renewed', refresh_token: 'refresh-alice', expires_at: new Date(Date.now() + 30 * DAY).toISOString() };
@@ -415,4 +427,139 @@ test('the renewal job only runs for Vercel Cron and renews tokens that are due',
   assert.deepEqual([res.body.checked, res.body.refreshed], [1, 1]);
   assert.equal(decryptToken(doc('squareConnections/alice').accessToken), 'access-renewed');
   assert.equal(decryptToken(doc('squareConnections/bob').accessToken), 'access-bob');
+});
+
+// ---------- Fix round: review and security findings ----------
+
+test('rejecting the Square account that is already connected does not end that connection', async () => {
+  seedConnectedSeller('alice');
+  const state = await startState();
+  square = mockSquareFetch({
+    ...squareConnectRoutes({ locations: [{ ...AU_LOCATION, status: 'INACTIVE' }] }),
+    'POST /oauth2/revoke': () => { throw new Error('must not revoke the connected account'); },
+  });
+  const res = await call(handleSquareOAuthCallback, { uid: 'alice', body: { code: 'good-code', state } });
+  assert.equal(res.statusCode, 409);
+  assert.equal(decryptToken(doc('squareConnections/alice').accessToken), 'access-alice');
+});
+
+test('an approval more than an hour old cannot be matched to a new payment', async () => {
+  seedConnectedSeller();
+  seed('urbanPayAttempts/ugsold', {
+    sellerId: 'alice', garageSaleId: 'sale-alice', amountCents: 2000, appFeeCents: 0, locationId: 'LOC1',
+    createdAt: fb.Timestamp.fromMillis(Date.now() - 2 * 60 * 60 * 1000),
+  });
+  square = mockSquareFetch({ 'GET /v2/payments/PAYMENT123456789': () => ({ payment: squarePayment('ugsold') }) });
+  const res = await call(recordCardSale, { uid: 'alice', body: { paymentId: 'PAYMENT123456789', referenceId: 'ugsold' } });
+  assert.equal(res.statusCode, 409);
+  assert.equal(doc('sales/sq_PAYMENT123456789'), undefined);
+});
+
+test('a cash or keyed payment carrying the reference is not recorded as Tap to Pay', async () => {
+  seedConnectedSeller();
+  const referenceId = await approvedPayment();
+  for (const overrides of [{ source_type: 'CASH', card_details: undefined }, { card_details: { status: 'CAPTURED', entry_method: 'KEYED' } }]) {
+    square = mockSquareFetch({ 'GET /v2/payments/PAYMENT123456789': () => ({ payment: squarePayment(referenceId, overrides) }) });
+    assert.equal((await call(recordCardSale, { uid: 'alice', body: { paymentId: 'PAYMENT123456789', referenceId } })).statusCode, 409);
+    square.restore();
+  }
+  square = null;
+});
+
+test('a renewed token switches card payments back on only after a token failure', async () => {
+  const renew = { 'POST /oauth2/token': () => ({ access_token: 'access-renewed', refresh_token: 'refresh-alice', expires_at: new Date(Date.now() + 30 * DAY).toISOString() }) };
+
+  seedConnectedSeller('alice', { refreshedAgoMs: 8 * DAY, cardPaymentsEnabled: false });
+  seed('users/alice', { cardPaymentsEnabled: false, squareStatus: 'location_unavailable', squareMerchantId: 'M-alice' });
+  square = mockSquareFetch({ ...renew, 'GET /v2/locations/LOC1': () => ({ location: { ...AU_LOCATION, status: 'INACTIVE' } }) });
+  await call(verifySquareConnectStatus, { uid: 'alice' });
+  assert.equal(doc('users/alice').cardPaymentsEnabled, false);
+  assert.equal(doc('users/alice').squareStatus, 'location_unavailable');
+  square.restore();
+
+  seedConnectedSeller('alice', { refreshedAgoMs: 8 * DAY, cardPaymentsEnabled: false });
+  seed('users/alice', { cardPaymentsEnabled: false, squareStatus: 'needs_reconnect', squareMerchantId: 'M-alice' });
+  square = mockSquareFetch({ ...renew, 'GET /v2/locations/LOC1': () => ({ location: AU_LOCATION }) });
+  const res = await call(verifySquareConnectStatus, { uid: 'alice' });
+  assert.equal(res.body.cardPaymentsEnabled, true);
+  assert.equal(doc('users/alice').squareStatus, 'active');
+});
+
+test('a Square location that no longer exists shows as unavailable, and status needs a 2FA session', async () => {
+  seedConnectedSeller();
+  square = mockSquareFetch({ 'GET /v2/locations/LOC1': () => [404, { errors: [{ category: 'INVALID_REQUEST_ERROR', code: 'NOT_FOUND' }] }] });
+  const res = await call(verifySquareConnectStatus, { uid: 'alice' });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.status, 'location_unavailable');
+  assert.equal(doc('users/alice').cardPaymentsEnabled, false);
+  assert.equal((await call(verifySquareConnectStatus, { uid: 'nofa' })).statusCode, 403);
+});
+
+test('the phone token is reused while it has over an hour left, and new ones are limited per hour', async () => {
+  seedConnectedSeller();
+  let minted = 0;
+  square = mockSquareFetch({ 'POST /oauth2/token': () => {
+    minted += 1;
+    return { access_token: `EAAA-device-${minted}`, refresh_token: 'refresh-alice', expires_at: new Date(Date.now() + DAY).toISOString(), short_lived: true };
+  } });
+  const body = { garageSaleId: 'sale-alice' };
+  const first = await call(authorizeSquareDevice, { uid: 'alice', body });
+  const second = await call(authorizeSquareDevice, { uid: 'alice', body });
+  assert.equal(second.body.accessToken, first.body.accessToken);
+  assert.equal(minted, 1);
+  assert.ok(!JSON.stringify(doc('squareConnections/alice')).includes('EAAA-device'), 'stored encrypted');
+
+  // Turning a fee on needs a token that may send it, so a new one is minted.
+  process.env.URBAN_PAY_APP_FEE_PERCENT = '1';
+  square.restore();
+  square = mockSquareFetch({ 'POST /oauth2/token': ({ body: sent }) => {
+    assert.ok(sent.scopes.includes('PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS'));
+    minted += 1;
+    return { access_token: `EAAA-device-${minted}`, refresh_token: 'refresh-alice', expires_at: new Date(Date.now() + 2 * 60 * 1000).toISOString() };
+  } });
+  // These expire within the hour, so each call mints one; the 7th in the hour is refused.
+  const statuses = [];
+  for (let i = 0; i < 6; i++) statuses.push((await call(authorizeSquareDevice, { uid: 'alice', body })).statusCode);
+  assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429]);
+});
+
+test('the daily job records payments the app never reported, through the same checks', async () => {
+  seedConnectedSeller();
+  const referenceId = 'ugslost';
+  seed(`urbanPayAttempts/${referenceId}`, {
+    sellerId: 'alice', garageSaleId: 'sale-alice', amountCents: 2000, appFeeCents: 0, locationId: 'LOC1', description: 'Lamp',
+    createdAt: fb.Timestamp.fromMillis(Date.now() - 30 * 60 * 1000),
+  });
+  seed('urbanPayAttempts/ugsnopay', {
+    sellerId: 'alice', garageSaleId: 'sale-alice', amountCents: 500, appFeeCents: 0, locationId: 'LOC1',
+    createdAt: fb.Timestamp.fromMillis(Date.now() - 30 * 60 * 1000),
+  });
+  square = mockSquareFetch({ 'GET /v2/payments': ({ url }) => {
+    assert.equal(url.searchParams.get('location_id'), 'LOC1');
+    return { payments: [{ ...squarePayment(referenceId), created_at: new Date(Date.now() - 29 * 60 * 1000).toISOString() }] };
+  } });
+  const cron = { method: 'GET', headers: { authorization: 'Bearer cron-secret' } };
+  const res = await call(refreshSquareTokens, cron);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.reconciled, 1);
+  assert.equal(doc('sales/sq_PAYMENT123456789').amount, 20);
+  assert.equal(doc(`urbanPayAttempts/${referenceId}`).paymentId, 'PAYMENT123456789');
+  assert.equal(doc('sellerStats/alice').totalSales, 1);
+
+  // Run again: nothing new to record.
+  const again = await call(refreshSquareTokens, cron);
+  assert.equal(again.body.reconciled, 0);
+  assert.equal(doc('sellerStats/alice').totalSales, 1);
+});
+
+test('the daily job ends access to the Square accounts of deleted accounts', async () => {
+  seed('squareRevocations/M-gone', { merchantId: 'M-gone', environment: 'sandbox' });
+  seed('squareRevocations/M-prod', { merchantId: 'M-prod', environment: 'production' });
+  const revoked = [];
+  square = mockSquareFetch({ 'POST /oauth2/revoke': ({ body }) => { revoked.push(body.merchant_id); return { success: true }; } });
+  const res = await call(refreshSquareTokens, { method: 'GET', headers: { authorization: 'Bearer cron-secret' } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.deepEqual(revoked, ['M-gone']);
+  assert.equal(doc('squareRevocations/M-gone'), undefined);
+  assert.ok(doc('squareRevocations/M-prod'), 'a revocation for the other environment is left alone');
 });

@@ -118,6 +118,9 @@ it well past the daily job's recovery window, e.g. 30 days) and turn on a TTL po
 
 ## Going live checklist
 
+Do the Vercel and Square set-up items **before merging the PR** that switches Urban Pay to Square:
+merging deploys the API straight to production (see *Switching from Stripe* in `DEPLOYMENT.md`).
+
 - [ ] Android: release signing key and the real `applicationId` (currently `com.example…`); the
       Square application signature for that key.
 - [ ] iPhone: entitlement approved and switched on; Square application signature; build on a Mac.

@@ -9,7 +9,7 @@ import { rateLimit } from '../_shared/rateLimit.js';
 import {
   obtainTokenFromCode, squareRequest, pickPaymentLocation, revokeAuthorization, SquareApiError,
 } from '../_shared/square.js';
-import { saveConnection, loadConnection } from '../_shared/squareAccounts.js';
+import { saveConnection, loadConnection, REVOCATIONS } from '../_shared/squareAccounts.js';
 
 const STATE_TOKEN = /^[a-f0-9]{64}$/;
 const AUTH_CODE = /^[A-Za-z0-9_.-]{1,512}$/;
@@ -88,6 +88,14 @@ export default async function handler(req, res) {
 
     // Connecting a different Square account replaces the old one, whose access is ended.
     await saveConnection(uid, token, { merchant, location });
+    // A deleted account may have left this Square account waiting to have its access ended. It is
+    // connected again now, so that would cut off this new connection: cancel it.
+    try {
+      await getFirebaseAdmin().firestore().collection(REVOCATIONS).doc(String(token.merchant_id)).delete();
+    } catch (error) {
+      // processRevocations also skips connected Square accounts, so this is only tidying.
+      console.error('Pending Square revocation not cleared:', error.message);
+    }
     if (previous && previous.merchantId !== token.merchant_id) {
       await revokeAuthorization(previous.merchantId).catch(() => {});
     }

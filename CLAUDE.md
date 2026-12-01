@@ -3,7 +3,7 @@
 Read this before you change anything. See `README.md` for the project layout and `docs/DEPLOYMENT.md` for deploy steps. This repo is **public**, so never put secrets, keys, IP addresses or personal details in it.
 
 ## Who decides what
-- The owner approves every merge, every production deploy, every production data change and every change to cloud settings (Vercel firewall, DNS, Firebase Auth, Square). Agents prepare the work; the owner says go.
+- The owner approves every merge, every production deploy, every production data change and every change to cloud settings (Vercel firewall, DNS, Firebase Auth, Square, Stripe). Agents prepare the work; the owner says go.
 - Only the Lead (the main Claude session) talks to the owner about merges and deploys. Helper agents (builder, reviewer, tester, security, designer) never merge, deploy or touch production.
 
 ## Before any merge, deploy or data script

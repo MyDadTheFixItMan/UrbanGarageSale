@@ -145,7 +145,7 @@ export default function Terms() {
                                 <h3 className="font-bold text-navy-dark mt-6 mb-2">8. Fees and Payments</h3>
                                 <ul className="list-disc list-inside space-y-1">
                                     <li>Publishing a listing costs the fee shown before you pay (currently A$10.00). All prices are in Australian dollars and include GST.</li>
-                                    <li>Listing fees are paid by card through Square. Listings are checked against the Listing Rules (section 5) before going live; if we reject your listing we refund the fee to the card you paid with. Refunds usually appear within 5–10 business days.</li>
+                                    <li>Listing fees are paid through Square's secure checkout. Listings are checked against the Listing Rules (section 5) before going live; if we reject your listing we refund the fee to the payment method you used. Refunds usually appear within 5–10 business days.</li>
                                     <li>Urban Pay card payments go straight to the seller's own Square account. Square charges the seller its own processing fee for each card payment (Square's fees, currently from 1.6%), and Square's terms apply to those payments. Urban Garage Sales charges no fee on Urban Pay sales. Cash sales have no fee.</li>
                                     <li>Nothing in this section limits any refund or remedy you are entitled to under the Australian Consumer Law.</li>
                                     {BUSINESS_ABN && <li>Urban Garage Sales ABN: {BUSINESS_ABN}.</li>}

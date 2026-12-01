@@ -195,10 +195,16 @@ export async function refreshDueConnections({ limit = 100 } = {}) {
 export async function processRevocations({ limit = 50 } = {}) {
   const environment = squareConfig().environment;
   const snap = await db().collection(REVOCATIONS).limit(limit).get();
-  const result = { revocations: 0, revocationsFailed: 0 };
+  const result = { revocations: 0, revocationsFailed: 0, revocationsSkipped: 0 };
   for (const doc of snap.docs) {
     const { merchantId, environment: docEnvironment } = doc.data();
     if (docEnvironment && docEnvironment !== environment) continue;
+    // Connected again since (by anyone): ending access now would cut off that connection.
+    if (merchantId && !(await db().collection(CONNECTIONS).where('merchantId', '==', merchantId).limit(1).get()).empty) {
+      await doc.ref.delete();
+      result.revocationsSkipped += 1;
+      continue;
+    }
     try {
       if (merchantId) await revokeAuthorization(merchantId);
     } catch (error) {

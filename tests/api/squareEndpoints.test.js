@@ -566,3 +566,30 @@ test('the daily job ends access to the Square accounts of deleted accounts', asy
   assert.equal(doc('squareRevocations/M-gone'), undefined);
   assert.ok(doc('squareRevocations/M-prod'), 'a revocation for the other environment is left alone');
 });
+
+test("the daily job doesn't end access to a Square account that has been connected again", async () => {
+  seedConnectedSeller('alice'); // connected to M-alice
+  seed('squareRevocations/M-alice', { merchantId: 'M-alice', environment: 'sandbox' });
+  const revoked = [];
+  square = mockSquareFetch({
+    'POST /oauth2/revoke': ({ body }) => { revoked.push(body.merchant_id); return { success: true }; },
+    'POST /oauth2/token': () => ({ access_token: 'EAAA-r', refresh_token: 'EQAA-r', expires_at: new Date(Date.now() + 30 * DAY).toISOString(), merchant_id: 'M-alice' }),
+    'GET /v2/payments': () => ({ payments: [] }),
+  });
+  const res = await call(refreshSquareTokens, { method: 'GET', headers: { authorization: 'Bearer cron-secret' } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.deepEqual(revoked, []);
+  assert.equal(doc('squareRevocations/M-alice'), undefined, 'the stale revocation is cleared');
+  assert.ok(doc('squareConnections/alice'));
+});
+
+test('connecting a Square account cancels a pending revocation for it', async () => {
+  seed('squareRevocations/M-alice', { merchantId: 'M-alice', environment: 'sandbox' });
+  seed('squareRevocations/M-other', { merchantId: 'M-other', environment: 'sandbox' });
+  const state = await startState();
+  square = mockSquareFetch(squareConnectRoutes());
+  const res = await call(handleSquareOAuthCallback, { uid: 'alice', body: { code: 'good-code', state } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(doc('squareRevocations/M-alice'), undefined);
+  assert.ok(doc('squareRevocations/M-other'), "other accounts' revocations stay");
+});

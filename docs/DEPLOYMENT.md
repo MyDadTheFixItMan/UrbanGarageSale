@@ -89,6 +89,7 @@ npx firebase-tools deploy --only functions --project urbangaragesale
   npx firebase-tools functions:secrets:set SQUARE_WEBHOOK_SIGNATURE_KEY --project urbangaragesale
   npx firebase-tools functions:secrets:set SENDGRID_API_KEY --project urbangaragesale
   npx firebase-tools functions:secrets:set ANTHROPIC_API_KEY --project urbangaragesale
+  npx firebase-tools functions:secrets:set META_PAGE_ACCESS_TOKEN --project urbangaragesale   # "not-configured" until Facebook is connected
   ```
 
   Redeploy the functions afterwards.
@@ -146,33 +147,62 @@ Sandbox, one in Production):
 - Events: `payment.created`, `payment.updated` and `refund.updated`.
 - Copy the subscription's **signature key** into `SQUARE_WEBHOOK_SIGNATURE_KEY`.
 
-**Switching from Stripe (once; the owner approves each production step).** Do it all on staging
-first, test a payment, a rejection refund and the iPhone app, then repeat on production.
+**Switching from Stripe (once; the owner approves each production step).** The switch covers
+listing fees (Cloud Functions) and Urban Pay (the API on Vercel). Merging the PR auto-deploys the
+API to production, which removes the Stripe Urban Pay endpoints the live website still calls, so
+everything is set up and tested first, and the deploys after the merge happen together.
 
-1. Set the four `SQUARE_*` secrets. Until the webhook exists, set
-   `SQUARE_WEBHOOK_SIGNATURE_KEY` to `not-configured`.
-2. Create the webhook subscription above, copy its signature key into
-   `SQUARE_WEBHOOK_SIGNATURE_KEY`.
-3. Before deploying: expire any Stripe Checkout sessions that are still open, so nobody can pay
-   through Stripe after the switch (Stripe API `POST /v1/checkout/sessions/{id}/expire`, run from
-   the Stripe Dashboard's Workbench). Open sessions also expire on their own 24 hours after they
-   were made.
-4. Deploy the functions (`npx firebase-tools deploy --only functions --project <project>` from
-   `web-app`). The CLI asks whether to delete `createStripeCheckout`, `verifyStripePayment` and
-   `stripeWebhook`: answer **No** for now, so a late Stripe webhook is still recorded.
-5. Deploy the rules (`--only firestore:rules`), then the website.
-6. Run `node scripts/list-stripe-listing-payments.mjs` (read only) to see the listing fees paid
+*Before merging the PR:*
+
+1. **Vercel Preview (staging API):** set `SQUARE_ENVIRONMENT=sandbox`, `SQUARE_APPLICATION_ID`,
+   `SQUARE_APPLICATION_SECRET` (Sandbox values), `SQUARE_TOKEN_ENCRYPTION_KEY` (its own key) and
+   `CRON_SECRET`. Deploy the branch as a Preview and test Urban Pay on staging (connect a Sandbox
+   Square account, take a mock-reader payment, run the daily job by hand; see the staging table).
+2. **Staging functions:** set the four `SQUARE_*` secrets on `urbangaragesale-staging` (Sandbox
+   values; `SQUARE_WEBHOOK_SIGNATURE_KEY` can be `not-configured` until step 3), create the Sandbox
+   webhook subscription above and copy its signature key into `SQUARE_WEBHOOK_SIGNATURE_KEY`, then
+   deploy the functions, rules and website to staging and test a listing payment, a rejection
+   refund and the iPhone app.
+3. **Vercel Production:** set the Production `SQUARE_ENVIRONMENT=production`,
+   `SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET`, `SQUARE_TOKEN_ENCRYPTION_KEY` and
+   `CRON_SECRET` now. A variable change only takes effect on the next deploy, which is the merge.
+4. **Production functions secrets:** the four `SQUARE_*` secrets on `urbangaragesale`, and the
+   Production webhook subscription with its signature key.
+5. Expire any Stripe Checkout sessions that are still open, so nobody can pay through Stripe after
+   the switch (Stripe API `POST /v1/checkout/sessions/{id}/expire`, run from the Stripe
+   Dashboard's Workbench). Open sessions also expire on their own 24 hours after they were made.
+
+*Then, promptly and in this order:*
+
+6. **Merge the PR.** Vercel deploys the API (Square Urban Pay) to production.
+7. **Deploy the functions by hand from the CLI**, not with the GitHub *Deploy* workflow: that
+   workflow uses `--force`, which would delete the old Stripe functions without asking. From
+   `web-app`:
+
+   ```bash
+   npx firebase-tools deploy --only functions --project urbangaragesale
+   ```
+
+   When asked whether to delete `createStripeCheckout`, `verifyStripePayment` and
+   `stripeWebhook`, answer **No** for now, so a late Stripe webhook is still recorded.
+8. Deploy the rules (`npx firebase-tools deploy --only firestore:rules --project urbangaragesale`),
+   then the website.
+9. Run `node scripts/list-stripe-listing-payments.mjs` (read only) to see the listing fees paid
    through Stripe. Any marked `refundByHandIfRejected` need a refund in the Stripe Dashboard if
    that listing is rejected (rejecting it emails the admin to do so).
-7. After at least 24 hours, with the owner's approval: delete the old functions
-   (`npx firebase-tools functions:delete createStripeCheckout verifyStripePayment stripeWebhook
-   --region australia-southeast1 --project <project>`), delete the Stripe webhook endpoint in the
-   Stripe Dashboard, and delete the `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` secrets
-   (`npx firebase-tools functions:secrets:destroy STRIPE_WEBHOOK_SECRET --project <project>`, and
-   the same for `STRIPE_SECRET_KEY` once nothing else uses it).
-   Urban Pay has moved to Square too: once its Square API is live, also delete any `STRIPE_*`
-   environment variables in the Vercel project, then (owner's decision) close the Stripe account
-   after the last Stripe refunds are done.
+10. After at least 24 hours, with the owner's approval: delete the old functions
+    (`npx firebase-tools functions:delete createStripeCheckout verifyStripePayment stripeWebhook
+    --region australia-southeast1 --project urbangaragesale`), delete the Stripe webhook endpoint
+    in the Stripe Dashboard, delete the `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` secrets
+    (`npx firebase-tools functions:secrets:destroy <name> --project urbangaragesale`) and any
+    `STRIPE_*` variables in the Vercel project. Then (owner's decision) close the Stripe account
+    after the last Stripe refunds are done. Only after that can the GitHub *Deploy* workflow be
+    used for functions again.
+
+**Daily Urban Pay job.** Vercel runs `/api/urbanPayment/refreshSquareTokens` daily on
+Production only. It must get through the *Pre-launch lockdown* firewall rule: check that rule
+doesn't block Vercel's cron request (look for 403s on that path in the Vercel logs the day after
+the merge), and allow it if it does.
 
 Refunds: rejecting a listing starts a Square refund. The payment record says `refund_pending`
 until Square finishes it (`refunded`); if Square can't refund it (`refund_failed`) the admin is
@@ -250,8 +280,8 @@ deployments of `urban-garage-sale` are the staging API.
 | Part | Staging setup |
 |---|---|
 | Firebase | Blaze; Firestore `australia-southeast2`; Auth like production (email/password, SMS MFA, SMS region allowlist set to AU, 12+ character password policy, enumeration protection); Storage. Same rules and indexes: `npx firebase-tools deploy --only firestore,storage --project urbangaragesale-staging`. |
-| Cloud Functions | `npx firebase-tools deploy --only functions --project urbangaragesale-staging` (from `web-app`). `web-app/functions/.env.urbangaragesale-staging` overrides `.env`. Secrets: the four `SQUARE_*` secrets with the Square **sandbox** values (see [Square listing fees](#square-listing-fees)); `SENDGRID_API_KEY` and `ANTHROPIC_API_KEY` = `not-configured` until needed. |
-| API (Vercel Preview env) | `FIREBASE_PROJECT_ID=urbangaragesale-staging`; `FIREBASE_SERVICE_ACCOUNT_JSON` = key of `urban-pay-api@urbangaragesale-staging` (`datastore.user`, `firebaseauth.admin`); `SQUARE_ENVIRONMENT=sandbox` with the Square **Sandbox** application ID, secret and its own `SQUARE_TOKEN_ENCRYPTION_KEY`; `FRONTEND_URL`, `ALLOWED_ORIGINS` = `http://localhost:5173`. |
+| Cloud Functions | `npx firebase-tools deploy --only functions --project urbangaragesale-staging` (from `web-app`). `web-app/functions/.env.urbangaragesale-staging` overrides `.env`. Secrets: the four `SQUARE_*` secrets with the Square **sandbox** values (see [Square listing fees](#square-listing-fees)); `SENDGRID_API_KEY`, `ANTHROPIC_API_KEY` and `META_PAGE_ACCESS_TOKEN` = `not-configured` until needed. |
+| API (Vercel Preview env) | `FIREBASE_PROJECT_ID=urbangaragesale-staging`; `FIREBASE_SERVICE_ACCOUNT_JSON` = key of `urban-pay-api@urbangaragesale-staging` (`datastore.user`, `firebaseauth.admin`); `SQUARE_ENVIRONMENT=sandbox` with the Square **Sandbox** application ID, secret and its own `SQUARE_TOKEN_ENCRYPTION_KEY`; `CRON_SECRET`. Vercel crons run on Production only, so on staging run the daily Square job by hand: `curl -H "Authorization: Bearer <CRON_SECRET>" -H "x-vercel-protection-bypass: <bypass secret>" https://<preview-deployment>.vercel.app/api/urbanPayment/refreshSquareTokens`; `FRONTEND_URL`, `ALLOWED_ORIGINS` = `http://localhost:5173`. |
 | Vercel Authentication | Stays on for previews. Test builds of the mobile app send a *Protection Bypass for Automation* secret (Project → Settings → Deployment Protection) via `--dart-define=VERCEL_PROTECTION_BYPASS=…`. |
 | Website (local) | `cd web-app && npm run dev:staging`, then open http://localhost:5173. Settings are in `web-app/.env.staging`; put `VERCEL_PROTECTION_BYPASS=…` in `web-app/.env.staging.local` (not committed). The dev server forwards `/api` to `STAGING_API_URL` and adds the bypass, so the secret never reaches the browser. For the SMS step use the test number **0491 570 156**, code **123456** (Auth → Phone numbers for testing). |
 | Mobile app | `--dart-define=FIREBASE_ENV=staging` plus a Square Sandbox `SQUARE_APPLICATION_ID` (`sandbox-…`) and the preview `API_BASE_URL`; the app refuses to start with staging Firebase and a Production Square ID or the live API. See `docs/TAP_TO_PAY_SETUP.md`. |

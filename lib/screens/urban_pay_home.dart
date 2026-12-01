@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'urban_pay_dashboard.dart';
 import 'tap_to_pay_reader.dart';
+import '../models/sale.dart';
 
 class UrbanPayHome extends StatefulWidget {
   const UrbanPayHome({super.key});
@@ -15,35 +16,35 @@ class UrbanPayHome extends StatefulWidget {
 
 class _UrbanPayHomeState extends State<UrbanPayHome> {
   int _selectedIndex = 0;
-  bool _stripeConnected = false;
-  bool _loadingStripeStatus = true;
+  bool _cardPaymentsReady = false;
+  bool _loadingStatus = true;
   final _auth = FirebaseAuth.instance;
   final _firestore = FirebaseFirestore.instance;
 
   @override
   void initState() {
     super.initState();
-    _checkStripeConnection();
+    _checkCardPayments();
   }
 
-  Future<void> _checkStripeConnection() async {
+  Future<void> _checkCardPayments() async {
     try {
       final userId = _auth.currentUser?.uid;
       if (userId == null) {
-        setState(() => _loadingStripeStatus = false);
+        setState(() => _loadingStatus = false);
         return;
       }
 
-      // Card payments are ready only once Stripe has finished checking the seller's account.
+      // Card payments are ready once the seller has connected Square and Square accepts cards.
       final userDoc = await _firestore.collection('users').doc(userId).get();
-      final cardPaymentsEnabled = userDoc.data()?['cardPaymentsEnabled'] == true;
+      final cardPaymentsEnabled = cardPaymentsReadyFor(userDoc.data());
 
       setState(() {
-        _stripeConnected = cardPaymentsEnabled;
-        _loadingStripeStatus = false;
+        _cardPaymentsReady = cardPaymentsEnabled;
+        _loadingStatus = false;
       });
     } catch (e) {
-      setState(() => _loadingStripeStatus = false);
+      setState(() => _loadingStatus = false);
     }
   }
 
@@ -55,17 +56,17 @@ class _UrbanPayHomeState extends State<UrbanPayHome> {
     ];
 
     return Scaffold(
-      body: _loadingStripeStatus
+      body: _loadingStatus
           ? const Center(child: CircularProgressIndicator())
           : screens[_selectedIndex],
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) {
-          // Don't allow navigating to Tap to Pay if Stripe isn't connected
-          if (index == 1 && !_stripeConnected) {
+          // Tap to Pay needs a connected Square account
+          if (index == 1 && !_cardPaymentsReady) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Please enable card payments first'),
+                content: Text('Connect Square in your Profile on the website first'),
                 duration: Duration(seconds: 2),
               ),
             );
@@ -81,7 +82,7 @@ class _UrbanPayHomeState extends State<UrbanPayHome> {
           BottomNavigationBarItem(
             icon: const Icon(Icons.tap_and_play),
             label: 'Tap to Pay',
-            backgroundColor: _stripeConnected ? null : Colors.grey,
+            backgroundColor: _cardPaymentsReady ? null : Colors.grey,
           ),
         ],
         backgroundColor: const Color(0xFF1e3a5f),

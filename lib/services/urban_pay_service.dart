@@ -7,6 +7,20 @@ import 'dart:convert';
 import '../models/sale.dart';
 import '../config/api_config.dart' as config;
 
+/// An error answer from the Urban Pay API, with its HTTP status.
+class ApiException implements Exception {
+  final int statusCode;
+  final String message;
+  ApiException(this.statusCode, this.message);
+
+  /// The server checked the request and refused it for good (bad input, no such payment, or it
+  /// doesn't match). Sign-in or Square connection problems (401/403) can clear up, so aren't final.
+  bool get isFinal => statusCode == 400 || statusCode == 404 || statusCode == 409;
+
+  @override
+  String toString() => 'Exception: $message';
+}
+
 class UrbanPayService {
   static const String apiBaseUrl = config.apiBaseUrl;
 
@@ -37,32 +51,6 @@ class UrbanPayService {
     return 'Request failed (${response.statusCode})';
   }
 
-  /// Create a payment intent for a sale (AUD).
-  /// Use channel 'terminal' for card-present (reader / Tap to Pay) payments.
-  Future<PaymentIntentResponse> createPaymentIntent({
-    required double amount,
-    required String description,
-    String? garageSaleId,
-    String? channel,
-  }) async {
-    final token = await _getAuthToken();
-    final response = await http.post(
-      Uri.parse('$apiBaseUrl/urbanPayment/createPaymentIntent'),
-      headers: _headers(token),
-      body: jsonEncode({
-        'amount': amount,
-        'description': description,
-        if (garageSaleId != null) 'garageSaleId': garageSaleId,
-        if (channel != null) 'channel': channel,
-      }),
-    );
-
-    if (response.statusCode == 200) {
-      return PaymentIntentResponse.fromJson(jsonDecode(response.body));
-    }
-    throw Exception(_errorFrom(response));
-  }
-
   /// Record a cash sale.
   Future<Map<String, dynamic>> recordCashSale({
     required double amount,
@@ -87,30 +75,6 @@ class UrbanPayService {
     throw Exception(_errorFrom(response));
   }
 
-  /// Record a card sale after Stripe has confirmed the payment.
-  /// The server reads the amount and status from Stripe.
-  Future<Map<String, dynamic>> recordCardSale({
-    required String paymentIntentId,
-    required String description,
-    String paymentMethod = 'card',
-  }) async {
-    final token = await _getAuthToken();
-    final response = await http.post(
-      Uri.parse('$apiBaseUrl/urbanPayment/recordTapToPaySale'),
-      headers: _headers(token),
-      body: jsonEncode({
-        'paymentIntentId': paymentIntentId,
-        'description': description,
-        'paymentMethod': paymentMethod,
-      }),
-    );
-
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    }
-    throw Exception(_errorFrom(response));
-  }
-
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
     final token = await _getAuthToken();
     final response = await http.post(
@@ -121,19 +85,44 @@ class UrbanPayService {
     if (response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    throw Exception(_errorFrom(response));
+    throw ApiException(response.statusCode, _errorFrom(response));
   }
 
-  /// A Stripe Terminal connection token, used by the Terminal SDK to talk to Stripe.
-  Future<String> fetchConnectionToken() async {
-    final data = await _post('/stripeTerminal/createConnectionToken', {});
-    return data['secret'] as String;
+  /// A 24-hour, payments-only Square token and location for Square's Mobile Payments SDK, for
+  /// taking Tap to Pay payments at [garageSaleId]. The app doesn't store it (Square's SDK keeps
+  /// its own sign-in).
+  Future<SquareDeviceAuthorization> authorizeSquareDevice(String garageSaleId) async {
+    final data = await _post('/urbanPayment/authorizeSquareDevice', {'garageSaleId': garageSaleId});
+    return SquareDeviceAuthorization.fromJson(data);
   }
 
-  /// The Terminal location and connected account to use for Tap to Pay at a garage sale.
-  Future<TapToPaySetup> prepareTapToPay(String garageSaleId) async {
-    final data = await _post('/urbanPayment/initializeTapToPayReader', {'garageSaleId': garageSaleId});
-    return TapToPaySetup.fromJson(data);
+  /// Asks the server to approve a card payment (2FA, a live garage sale, A$500 a sale and
+  /// 4 a minute). The phone then takes exactly the approved amount with Square.
+  Future<CardPaymentApproval> startCardPayment({
+    required double amount,
+    required String description,
+    required String garageSaleId,
+  }) async {
+    final data = await _post('/urbanPayment/startCardPayment', {
+      'amount': amount,
+      'description': description,
+      'garageSaleId': garageSaleId,
+    });
+    return CardPaymentApproval.fromJson(data);
+  }
+
+  /// Records a completed card sale. The server reads the payment from Square and checks it
+  /// matches the approved one before saving it.
+  Future<Map<String, dynamic>> recordCardSale({
+    required String paymentId,
+    required String referenceId,
+    required String description,
+  }) {
+    return _post('/urbanPayment/recordCardSale', {
+      'paymentId': paymentId,
+      'referenceId': referenceId,
+      'description': description,
+    });
   }
 
   /// The seller's live (approved) garage sales, which are the ones that can take card payments.

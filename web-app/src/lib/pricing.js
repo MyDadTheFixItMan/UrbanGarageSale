@@ -1,8 +1,9 @@
 // Listing fee in Australian dollars. Must match LISTING_FEE_CENTS in functions/index.js.
 export const LISTING_FEE_AUD = 10;
 
-// Card fees taken from each Urban Pay card sale, covering Stripe's processing cost.
-// Must match CARD_FEES in api/_shared/fees.js, which charges them.
+// The card fees Urban Pay charged under Stripe. Urban Pay now uses Square, which charges sellers
+// its own fee directly (api/_shared/fees.js); these are only still quoted by Terms.jsx until its
+// Square wording is written. Remove them then.
 export const CARD_FEES = {
   online: { percent: 1.65, fixedCents: 30 },
   terminal: { percent: 1.65, fixedCents: 10 },

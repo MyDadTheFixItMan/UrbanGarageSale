@@ -5,8 +5,8 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 
 /// Which Firebase project the app uses: `production` (default) or `staging`, e.g.
 ///   flutter run --dart-define=FIREBASE_ENV=staging
-/// Staging is a separate project (urbangaragesale-staging) with Stripe test keys, so tests never
-/// touch live data. Pair it with the staging API (API_BASE_URL) and a pk_test_ key.
+/// Staging is a separate project (urbangaragesale-staging) using Square's sandbox, so tests never
+/// touch live data. Pair it with the staging API (API_BASE_URL) and a sandbox SQUARE_APPLICATION_ID.
 const String firebaseEnv = String.fromEnvironment('FIREBASE_ENV', defaultValue: 'production');
 
 class DefaultFirebaseOptions {

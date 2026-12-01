@@ -14,10 +14,10 @@ class Sale {
   final String sellerId;
   final double amount;
   final String description;
-  final String paymentMethod; // 'card' or 'cash'
+  final String paymentMethod; // 'tap_to_pay', 'card' or 'cash'
   final DateTime timestamp;
   final String status; // 'completed' or 'recorded'
-  final String? paymentIntentId;
+  final String? paymentId;
 
   Sale({
     required this.id,
@@ -27,7 +27,7 @@ class Sale {
     required this.paymentMethod,
     required this.timestamp,
     required this.status,
-    this.paymentIntentId,
+    this.paymentId,
   });
 
   factory Sale.fromJson(Map<String, dynamic> json) {
@@ -39,7 +39,7 @@ class Sale {
       paymentMethod: json['paymentMethod'] as String,
       timestamp: DateTime.parse(json['timestamp'] as String),
       status: json['status'] as String,
-      paymentIntentId: json['paymentIntentId'] as String?,
+      paymentId: json['paymentId'] as String?,
     );
   }
 
@@ -54,9 +54,13 @@ class Sale {
       timestamp: _toDateTime(data['createdAt'] ?? data['timestamp']) ??
           DateTime.fromMillisecondsSinceEpoch(0),
       status: data['status'] as String? ?? 'completed',
-      paymentIntentId: data['paymentIntentId'] as String?,
+      // Square payment ID; Stripe-era sales stored a paymentIntentId.
+      paymentId: (data['squarePaymentId'] ?? data['paymentIntentId']) as String?,
     );
   }
+
+  /// Taken by card (Tap to Pay), as opposed to recorded cash.
+  bool get isCard => paymentMethod != 'cash';
 
   Map<String, dynamic> toJson() {
     return {
@@ -67,7 +71,7 @@ class Sale {
       'paymentMethod': paymentMethod,
       'timestamp': timestamp.toIso8601String(),
       'status': status,
-      'paymentIntentId': paymentIntentId,
+      'paymentId': paymentId,
     };
   }
 }
@@ -123,40 +127,64 @@ class SellerStats {
   }
 }
 
-class PaymentIntentResponse {
-  final String clientSecret;
-  final String paymentIntentId;
+/// Whether a seller's profile (users/{uid}) can take card payments: they have connected Square
+/// and the API last found their Square location able to take cards.
+bool cardPaymentsReadyFor(Map<String, dynamic>? user) =>
+    user?['cardPaymentsEnabled'] == true && user?['squareMerchantId'] != null;
 
-  PaymentIntentResponse({
-    required this.clientSecret,
-    required this.paymentIntentId,
+/// What the phone needs to sign in to Square's Mobile Payments SDK as the seller
+/// (api/urbanPayment/authorizeSquareDevice): a 24-hour, payments-only access token and the
+/// seller's Square location.
+class SquareDeviceAuthorization {
+  final String accessToken;
+  final String locationId;
+  final DateTime? expiresAt;
+  final bool sandbox;
+  final String merchantDisplayName;
+
+  SquareDeviceAuthorization({
+    required this.accessToken,
+    required this.locationId,
+    required this.expiresAt,
+    required this.sandbox,
+    required this.merchantDisplayName,
   });
 
-  factory PaymentIntentResponse.fromJson(Map<String, dynamic> json) {
-    return PaymentIntentResponse(
-      clientSecret: json['clientSecret'] as String,
-      paymentIntentId: json['paymentIntentId'] as String,
+  factory SquareDeviceAuthorization.fromJson(Map<String, dynamic> json) {
+    return SquareDeviceAuthorization(
+      accessToken: json['accessToken'] as String,
+      locationId: json['locationId'] as String,
+      expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? ''),
+      sandbox: json['environment'] != 'production',
+      merchantDisplayName: json['merchantDisplayName'] as String? ?? 'Garage sale',
     );
   }
 }
 
-/// What the phone needs to connect as a Tap to Pay reader for one garage sale.
-class TapToPaySetup {
+/// A card payment the server has approved (api/urbanPayment/startCardPayment). The phone takes
+/// exactly this amount and fee with Square, tagged with [referenceId].
+class CardPaymentApproval {
+  final String referenceId;
+  final int amountCents;
+  final int appFeeCents;
   final String locationId;
-  final String onBehalfOf;
-  final String merchantDisplayName;
+  final String note;
 
-  TapToPaySetup({
+  CardPaymentApproval({
+    required this.referenceId,
+    required this.amountCents,
+    required this.appFeeCents,
     required this.locationId,
-    required this.onBehalfOf,
-    required this.merchantDisplayName,
+    required this.note,
   });
 
-  factory TapToPaySetup.fromJson(Map<String, dynamic> json) {
-    return TapToPaySetup(
+  factory CardPaymentApproval.fromJson(Map<String, dynamic> json) {
+    return CardPaymentApproval(
+      referenceId: json['referenceId'] as String,
+      amountCents: (json['amountCents'] as num).toInt(),
+      appFeeCents: (json['appFeeCents'] as num?)?.toInt() ?? 0,
       locationId: json['locationId'] as String,
-      onBehalfOf: json['onBehalfOf'] as String,
-      merchantDisplayName: json['merchantDisplayName'] as String? ?? 'Garage sale',
+      note: json['note'] as String? ?? '',
     );
   }
 }

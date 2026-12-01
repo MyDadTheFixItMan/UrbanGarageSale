@@ -1,26 +1,26 @@
-// Unit tests for the card fee passed on to sellers (node:test, no extra dependencies).
+// Unit tests for the optional Urban Garage Sales fee on card sales (node:test, no extra dependencies).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARD_FEES, cardFeeCents } from '../../api/_shared/fees.js';
-import { CARD_FEES as SHOWN_CARD_FEES } from '../../web-app/src/lib/pricing.js';
+import { appFeeCents, appFeeSettings } from '../../api/_shared/fees.js';
 
-test('card fees follow Stripe pricing for each way of taking a card', () => {
-  assert.equal(cardFeeCents(10000, 'online'), 195); // A$100: 1.65% + 30c
-  assert.equal(cardFeeCents(10000, 'terminal'), 175); // 1.65% + 10c
-  assert.equal(cardFeeCents(10000, 'tap_to_pay'), 190); // 1.65% + 10c + 15c
-  assert.equal(cardFeeCents(2000, 'tap_to_pay'), 58); // A$20: 33c + 25c
+test('there is no platform fee unless one is configured (Square charges sellers its own fee)', () => {
+  assert.deepEqual(appFeeSettings({}), { percent: 0, fixedCents: 0 });
+  assert.equal(appFeeCents(10000, appFeeSettings({})), 0);
 });
 
-test('an unknown channel is charged the online rate', () => {
-  assert.equal(cardFeeCents(10000, undefined), cardFeeCents(10000, 'online'));
-  assert.equal(cardFeeCents(10000, 'bogus'), cardFeeCents(10000, 'online'));
+test('a configured fee is a percentage plus a fixed amount', () => {
+  const settings = appFeeSettings({ URBAN_PAY_APP_FEE_PERCENT: '1', URBAN_PAY_APP_FEE_FIXED_CENTS: '10' });
+  assert.equal(appFeeCents(10000, settings), 110); // A$100: 1% + 10c
+  assert.equal(appFeeCents(2050, settings), 31); // A$20.50: 20.5c rounds to 21c, + 10c
 });
 
-test('the fee never takes the whole of a small sale', () => {
-  assert.equal(cardFeeCents(50, 'online'), 31);
-  assert.ok(cardFeeCents(31, 'online') < 31);
+test('nonsense or extreme settings are ignored or capped', () => {
+  assert.deepEqual(appFeeSettings({ URBAN_PAY_APP_FEE_PERCENT: 'lots', URBAN_PAY_APP_FEE_FIXED_CENTS: '-5' }), { percent: 0, fixedCents: 0 });
+  assert.deepEqual(appFeeSettings({ URBAN_PAY_APP_FEE_PERCENT: '50', URBAN_PAY_APP_FEE_FIXED_CENTS: '999' }), { percent: 10, fixedCents: 100 });
 });
 
-test('the fees shown to sellers are the fees charged', () => {
-  assert.deepEqual(SHOWN_CARD_FEES, CARD_FEES);
+test('the fee never takes more than half a sale (Square refuses fees over 60-90%)', () => {
+  const settings = { percent: 10, fixedCents: 100 };
+  assert.equal(appFeeCents(50, settings), 25);
+  assert.equal(appFeeCents(1, settings), 0);
 });

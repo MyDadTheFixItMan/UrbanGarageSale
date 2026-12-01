@@ -29,9 +29,16 @@ function getApp() {
   return getApps()[0] || initializeApp({ projectId, credential: loadCredential() });
 }
 
+// API tests replace Firebase with an in-memory stand-in (tests/api/support/fakeFirebase.js).
+let testAdmin = null;
+export function setFirebaseAdminForTests(admin) {
+  testAdmin = admin;
+}
+
 // Returns an object with the same shape the handlers use:
 // admin.auth(), admin.appCheck(), admin.firestore(), admin.firestore.FieldValue, admin.firestore.Timestamp
 export function getFirebaseAdmin() {
+  if (testAdmin) return testAdmin;
   const app = getApp();
   const firestore = () => getAdminFirestore(app);
   firestore.FieldValue = FieldValue;
@@ -50,5 +57,6 @@ export async function verifyToken(idToken) {
 }
 
 export function getFirestore() {
+  if (testAdmin) return testAdmin.firestore();
   return getAdminFirestore(getApp());
 }

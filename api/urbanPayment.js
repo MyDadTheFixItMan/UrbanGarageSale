@@ -16,14 +16,14 @@ export default (req, res) => {
     status: 'ok',
     timestamp: new Date().toISOString(),
     endpoints: [
-      'POST /api/urbanPayment/createPaymentIntent',
       'POST /api/urbanPayment/recordSale',
-      'POST /api/urbanPayment/recordTapToPaySale',
-      'POST /api/urbanPayment/initializeTapToPayReader',
-      'POST /api/urbanPayment/enableStripeConnect',
-      'POST /api/urbanPayment/verifyStripeConnectStatus',
-      'POST /api/urbanPayment/initiateStripeOAuth',
-      'POST /api/urbanPayment/handleStripeOAuthCallback',
+      'POST /api/urbanPayment/initiateSquareOAuth',
+      'POST /api/urbanPayment/handleSquareOAuthCallback',
+      'POST /api/urbanPayment/verifySquareConnectStatus',
+      'POST /api/urbanPayment/disconnectSquare',
+      'POST /api/urbanPayment/authorizeSquareDevice',
+      'POST /api/urbanPayment/startCardPayment',
+      'POST /api/urbanPayment/recordCardSale',
     ],
   });
 };

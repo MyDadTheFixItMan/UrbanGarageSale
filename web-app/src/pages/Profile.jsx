@@ -15,13 +15,15 @@ import { groupProfileListings } from './profile/profileListings';
 import { useCardPayments } from './profile/useCardPayments';
 import ProfileListingCard from './profile/ProfileListingCard';
 import ShareListingDialog from '@/components/listings/ShareListingDialog';
-import { EditProfileDialog, ChangePasswordDialog, PrintSignDialog, StripeSetupDialog } from './profile/ProfileDialogs';
+import { EditProfileDialog, ChangePasswordDialog, PrintSignDialog, SquareSetupDialog } from './profile/ProfileDialogs';
 import DeleteAccountSection from './profile/DeleteAccountSection';
 import WeeklyEmailSection from './profile/WeeklyEmailSection';
 import { PROMO_ROTATE_MS } from '@/lib/usePromotions';
 
 const DONE_BUTTON = 'bg-green-100 border border-green-300 text-green-700 hover:bg-green-100 cursor-not-allowed opacity-75';
 const ACTION_BUTTON = 'bg-navy text-white hover:bg-navy-dark';
+// Card payments stay clickable once on, so the seller can see or disconnect their Square account.
+const CONNECTED_BUTTON = 'bg-green-100 border border-green-300 text-green-700 hover:bg-green-200';
 
 function usePromoRotation(count) {
     const [index, setIndex] = useState(0);
@@ -79,7 +81,7 @@ export default function Profile() {
     const [user, setUser] = useState(null);
     const [activeTab, setActiveTab] = useState('active');
     const [twoFADialogOpen, setTwoFADialogOpen] = useState(false);
-    const [stripeDialogOpen, setStripeDialogOpen] = useState(false);
+    const [squareDialogOpen, setSquareDialogOpen] = useState(false);
     const [printingListing, setPrintingListing] = useState(null);
     const [sharingListing, setSharingListing] = useState(null);
     const cardPayments = useCardPayments(user, setUser);
@@ -172,7 +174,7 @@ export default function Profile() {
     }
 
     const cardEnabled = cardPayments.enabled;
-    const closeStripeDialog = () => setStripeDialogOpen(false);
+    const closeSquareDialog = () => setSquareDialogOpen(false);
 
     return (
         <div className="min-h-screen bg-brand-cream overflow-hidden pb-24 md:pb-0">
@@ -251,13 +253,13 @@ export default function Profile() {
                                 <ChangePasswordDialog email={user.email} />
 
                                 <Button
-                                    onClick={cardEnabled ? undefined : () => setStripeDialogOpen(true)}
-                                    disabled={cardPayments.creating || cardEnabled}
+                                    onClick={() => setSquareDialogOpen(true)}
+                                    disabled={cardPayments.linking}
                                     size="sm"
-                                    className={`gap-2 flex-1 font-medium h-auto min-h-8 py-1.5 whitespace-normal leading-tight md:whitespace-nowrap ${cardEnabled ? DONE_BUTTON : ACTION_BUTTON}`}
-                                    title={cardEnabled && user.stripeAccountType ? `Account type: ${user.stripeAccountType === 'created' ? 'Created' : 'Linked'}` : ''}
+                                    className={`gap-2 flex-1 font-medium h-auto min-h-8 py-1.5 whitespace-normal leading-tight md:whitespace-nowrap ${cardEnabled ? CONNECTED_BUTTON : ACTION_BUTTON}`}
+                                    title={cardEnabled && user.squareBusinessName ? `Square: ${user.squareBusinessName}` : ''}
                                 >
-                                    {cardPayments.creating ? (
+                                    {cardPayments.linking ? (
                                         <Loader2 className="w-4 h-4 animate-spin" />
                                     ) : (
                                         <>
@@ -375,13 +377,16 @@ export default function Profile() {
 
             <DeleteAccountSection />
 
-            <StripeSetupDialog
-                open={stripeDialogOpen}
-                onOpenChange={setStripeDialogOpen}
-                creating={cardPayments.creating}
+            <SquareSetupDialog
+                open={squareDialogOpen}
+                onOpenChange={setSquareDialogOpen}
+                connected={cardPayments.connected}
+                enabled={cardEnabled}
+                businessName={user.squareBusinessName}
                 linking={cardPayments.linking}
-                onCreate={() => cardPayments.createAccount(closeStripeDialog)}
-                onLink={() => cardPayments.linkExistingAccount(closeStripeDialog)}
+                disconnecting={cardPayments.disconnecting}
+                onConnect={() => cardPayments.connectSquare(closeSquareDialog)}
+                onDisconnect={() => cardPayments.disconnectSquare(closeSquareDialog)}
             />
         </div>
     );

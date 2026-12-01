@@ -1,23 +1,9 @@
 import { useEffect, useState } from 'react';
 import { toast } from "sonner";
 import { firebase } from '@/api/firebaseClient';
-import { AU_STATES } from '@/api/firebase/entities';
 import { API_BASE_URL, apiFetch } from '@/lib/api-base';
 
-const STRIPE_POPUP_NAMES = ['stripeOnboarding', 'stripeOAuth'];
-
-// The seller's address for their Stripe account. Anything missing or invalid is left out, and
-// Stripe asks for it during sign-up.
-export function stripeAddress(user) {
-    const state = String(user?.state || '').toUpperCase();
-    const postcode = String(user?.postcode || '');
-    return {
-        address: user?.address,
-        city: user?.suburb || undefined,
-        state: AU_STATES.includes(state) ? state : undefined,
-        postcode: /^\d{4}$/.test(postcode) ? postcode : undefined,
-    };
-}
+const SQUARE_POPUP_NAME = 'squareOAuth';
 
 // POSTs to our API as the signed-in user and returns the JSON body.
 async function postApi(path, body) {
@@ -39,14 +25,14 @@ async function postApi(path, body) {
     return data;
 }
 
-// Asks Stripe (via our API) whether the user's connected account can take card payments.
+// Asks Square (via our API) whether the seller's connected account can take card payments.
 // Returns null if the status could not be checked.
 async function verifiedCardPayments() {
     try {
-        const data = await postApi('/api/urbanPayment/verifyStripeConnectStatus');
+        const data = await postApi('/api/urbanPayment/verifySquareConnectStatus');
         return data.cardPaymentsEnabled === true;
     } catch (error) {
-        console.warn('Could not verify Stripe status:', error.message);
+        console.warn('Could not verify Square status:', error.message);
         return null;
     }
 }
@@ -55,7 +41,7 @@ async function verifiedCardPayments() {
 // all) block popups opened after waiting for the server.
 function openBlankPopup(name) {
     const width = 800;
-    const height = 600;
+    const height = 700;
     const left = window.screenX + (window.outerWidth - width) / 2;
     const top = window.screenY + (window.outerHeight - height) / 2;
     const popup = window.open('about:blank', name, `width=${width},height=${height},left=${left},top=${top},popup=true`);
@@ -75,30 +61,33 @@ function waitForClose(popup) {
     });
 }
 
-// Stripe returns to this page inside the popup. Closing it hands back to waitForClose in the
+// Square returns to this page inside the popup. Closing it hands back to waitForClose in the
 // main window, which refreshes the status. Does nothing in a normal tab.
-function closeIfStripePopup() {
-    if (window.opener || STRIPE_POPUP_NAMES.includes(window.name)) window.close();
+function closeIfSquarePopup() {
+    if (window.opener || window.name === SQUARE_POPUP_NAME) window.close();
 }
 
 function cleanOAuthParams() {
     window.history.replaceState({}, document.title, window.location.pathname + '?tab=payments');
 }
 
-// Card payments (Stripe Connect) state for the profile page: checks the account on load,
-// finishes the OAuth redirect, and runs the "create" and "link existing" popup flows.
+// Sellers have a Square connection once the API has saved one (squareMerchantId).
+const isConnected = (user) => !!user?.squareMerchantId;
+
+// Card payments (Square) state for the profile page: checks the connection on load, finishes
+// the OAuth redirect, and runs the "Connect Square" popup and "Disconnect".
 export function useCardPayments(user, setUser) {
     // Starts from the profile's stored flag, so the button doesn't show "Enable Card Payments"
-    // while Stripe is being checked.
-    const [enabled, setEnabled] = useState(() => !!user?.stripeConnectId && user?.cardPaymentsEnabled === true);
-    const [creating, setCreating] = useState(false);
+    // while Square is being checked.
+    const [enabled, setEnabled] = useState(() => isConnected(user) && user?.cardPaymentsEnabled === true);
     const [linking, setLinking] = useState(false);
+    const [disconnecting, setDisconnecting] = useState(false);
 
-    // Re-reads the profile and Stripe status after a popup closes. Returns true if enabled.
+    // Re-reads the profile and Square status after the popup closes. Returns true if enabled.
     const refresh = async () => {
         const updated = await firebase.auth.me();
         setUser(updated);
-        if (!updated.stripeConnectId) {
+        if (!isConnected(updated)) {
             setEnabled(false);
             return false;
         }
@@ -108,12 +97,12 @@ export function useCardPayments(user, setUser) {
         return result;
     };
 
-    // Status: show the stored flag straight away, then check with Stripe in the background and
-    // trust Stripe's answer when it comes. The button only changes if the two disagree.
-    const stripeConnectId = user?.stripeConnectId;
+    // Status: show the stored flag straight away, then check with Square in the background and
+    // trust Square's answer when it comes. The button only changes if the two disagree.
+    const merchantId = user?.squareMerchantId;
     const storedEnabled = user?.cardPaymentsEnabled === true;
     useEffect(() => {
-        if (!stripeConnectId) {
+        if (!merchantId) {
             setEnabled(false);
             return;
         }
@@ -123,101 +112,78 @@ export function useCardPayments(user, setUser) {
             if (!cancelled) setEnabled(verified ?? storedEnabled);
         });
         return () => { cancelled = true; };
-    }, [stripeConnectId, storedEnabled]);
+    }, [merchantId, storedEnabled]);
 
-    // Stripe onboarding finished: its return URL has ?success=true.
-    useEffect(() => {
-        if (new URLSearchParams(window.location.search).get('success') === 'true') closeIfStripePopup();
-    }, []);
-
-    // Stripe OAuth redirects back here with ?code=&state= (or ?error=).
+    // Square OAuth redirects back here with ?code=&state= (or ?error=&state=).
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const error = params.get('error');
         const code = params.get('code');
         const state = params.get('state');
         if (error) {
-            toast.error('Stripe connection failed: ' + error);
+            // Fixed wording only: the address bar's text could be anything a link put there.
+            toast.error(error === 'access_denied'
+                ? 'Square was not connected. You can connect it any time from your Profile.'
+                : 'Square could not be connected. Please try again.');
             cleanOAuthParams();
+            closeIfSquarePopup();
             return;
         }
         if (!code || !state) return;
 
-        const toastId = toast.loading('Completing Stripe connection...');
-        postApi('/api/urbanPayment/handleStripeOAuthCallback', { code, state })
+        const toastId = toast.loading('Connecting your Square account...');
+        postApi('/api/urbanPayment/handleSquareOAuthCallback', { code, state })
             .then(async (data) => {
                 setUser(await firebase.auth.me());
                 setEnabled(data.cardPaymentsEnabled === true);
-                toast.success('Stripe account linked successfully!', { id: toastId });
-                closeIfStripePopup();
+                toast.success('Square connected. You can take card payments in the Urban Pay app.', { id: toastId });
+                closeIfSquarePopup();
             })
             .catch((err) => {
-                toast.error('Failed to link account: ' + err.message, { id: toastId });
+                toast.error('Could not connect Square: ' + err.message, { id: toastId });
             })
             .finally(cleanOAuthParams);
     }, [setUser]);
 
-    const runPopupFlow = async ({ setBusy, loadingText, request, urlOf, popupName, successText, pendingText, failurePrefix, onOpened }) => {
-        setBusy(true);
-        const toastId = toast.loading(loadingText);
+    // Opens Square's sign-in page, where the seller signs in (or creates a free Square account)
+    // and allows Urban Garage Sales to take payments for them.
+    const connectSquare = async (onOpened) => {
+        setLinking(true);
+        const toastId = toast.loading('Connecting to Square...');
         let popup = null;
         try {
-            popup = openBlankPopup(popupName);
-            const data = await request();
-            const url = urlOf(data);
-            if (!url) throw new Error('No Stripe URL received from server');
-            toast.success('Opening Stripe...', { id: toastId });
-            onOpened();
-            popup.location.href = url;
+            popup = openBlankPopup(SQUARE_POPUP_NAME);
+            const data = await postApi('/api/urbanPayment/initiateSquareOAuth');
+            if (!data.oauthUrl) throw new Error('No Square link received from server');
+            toast.success('Opening Square...', { id: toastId });
+            onOpened?.();
+            popup.location.href = data.oauthUrl;
             await waitForClose(popup);
-            const nowEnabled = await refresh();
-            if (nowEnabled) toast.success(successText);
-            else toast.info(pendingText);
+            if (await refresh()) toast.success('Card payments are on.');
+            else toast.info('Square is not connected yet. Finish connecting in the Square window to take card payments.');
         } catch (error) {
             if (popup && !popup.closed) popup.close();
-            toast.error(`${failurePrefix}: ${error.message}`, { id: toastId });
+            toast.error(`Could not connect Square: ${error.message}`, { id: toastId });
         } finally {
-            setBusy(false);
+            setLinking(false);
         }
     };
 
-    const createAccount = (onOpened) => {
-        const currentUser = firebase.currentUser;
-        const [firstName, ...rest] = (user?.full_name || '').split(' ');
-        return runPopupFlow({
-            setBusy: setCreating,
-            loadingText: 'Setting up your Stripe account...',
-            request: () => postApi('/api/urbanPayment/enableStripeConnect', {
-                email: currentUser?.email,
-                firstName: firstName || 'Seller',
-                lastName: rest.join(' ') || currentUser?.email?.split('@')[0],
-                ...stripeAddress(user),
-                refreshUrl: window.location.href,
-                returnUrl: window.location.href,
-            }),
-            urlOf: (data) => data.onboardingUrl || data.url,
-            popupName: 'stripeOnboarding',
-            successText: '🎉 Card payments enabled!',
-            pendingText: 'Stripe onboarding in progress. Please complete all requirements.',
-            failurePrefix: 'Failed',
-            onOpened,
-        });
+    // Ends Urban Garage Sales' access to the seller's Square account.
+    const disconnectSquare = async (onDone) => {
+        setDisconnecting(true);
+        try {
+            await postApi('/api/urbanPayment/disconnectSquare');
+            setUser(await firebase.auth.me());
+            setEnabled(false);
+            toast.success('Square disconnected. Card payments are off.');
+            onDone?.();
+        } catch (error) {
+            toast.error(`Could not disconnect Square: ${error.message}`);
+        } finally {
+            setDisconnecting(false);
+        }
     };
 
-    const linkExistingAccount = (onOpened) => runPopupFlow({
-        setBusy: setLinking,
-        loadingText: 'Connecting to Stripe...',
-        request: () => postApi('/api/urbanPayment/initiateStripeOAuth', {
-            email: firebase.currentUser?.email,
-            redirectUri: window.location.origin,
-        }),
-        urlOf: (data) => data.oauthUrl,
-        popupName: 'stripeOAuth',
-        successText: '🎉 Stripe account linked successfully!',
-        pendingText: 'Account linked. Waiting for Stripe verification.',
-        failurePrefix: 'Failed to connect Stripe',
-        onOpened,
-    });
-
-    return { enabled, creating, linking, createAccount, linkExistingAccount };
+    return { enabled, connected: isConnected(user), linking, disconnecting, connectSquare, disconnectSquare };
 }

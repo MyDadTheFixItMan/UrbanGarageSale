@@ -1,5 +1,11 @@
 {
   "version": 2,
+  "crons": [
+    {
+      "path": "/api/urbanPayment/refreshSquareTokens",
+      "schedule": "0 17 * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/api/(.*)",

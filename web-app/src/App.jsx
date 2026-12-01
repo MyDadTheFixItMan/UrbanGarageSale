@@ -80,9 +80,9 @@ const AuthenticatedApp = () => {
 };
 
 
-// Stripe Connect sends sellers back to the registered site address (the home page) with
-// ?code&state, or ?error. The Profile page completes the link, so forward them there.
-function StripeOAuthReturn() {
+// Square OAuth sends sellers back to the registered redirect URL (the home page) with
+// ?code&state, or ?error&state. The Profile page completes the connection, so forward them there.
+function OAuthReturn() {
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
@@ -104,7 +104,7 @@ function App() {
         <AuthProvider>
           <QueryClientProvider client={queryClientInstance}>
             <NavigationTracker />
-            <StripeOAuthReturn />
+            <OAuthReturn />
             <AuthenticatedApp />
             <Toaster richColors closeButton position="top-center" />
             <Analytics />

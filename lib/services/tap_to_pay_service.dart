@@ -1,15 +1,13 @@
 // lib/services/tap_to_pay_service.dart
 
-import 'package:flutter/foundation.dart';
-import 'package:mek_stripe_terminal/mek_stripe_terminal.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'urban_pay_service.dart';
+import 'dart:io';
+import 'dart:math';
 
-/// Stripe's simulated reader takes the place of the phone's NFC reader, so the whole flow can
-/// be tested without a real card. Android refuses real Tap to Pay in debuggable builds, so debug
-/// builds are simulated unless overridden with --dart-define=TERMINAL_SIMULATED=false.
-/// Simulated readers only work with Stripe test-mode keys.
-const bool terminalSimulated = bool.fromEnvironment('TERMINAL_SIMULATED', defaultValue: kDebugMode);
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:square_mobile_payments_sdk/square_mobile_payments_sdk.dart';
+import '../models/sale.dart';
+import 'urban_pay_service.dart';
 
 /// A problem the seller can act on, with a message suitable for showing them.
 class TapToPayException implements Exception {
@@ -20,167 +18,202 @@ class TapToPayException implements Exception {
   String toString() => message;
 }
 
-/// Uses the phone itself as a Stripe Terminal reader (Tap to Pay on iPhone / Android).
+/// A new ID for one attempt at a payment (the SDK makes its idempotency key from it, and refuses
+/// an ID it has seen before). 32 random hex characters.
+String newPaymentAttemptId([Random? random]) {
+  final r = random ?? Random.secure();
+  return List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+}
+
+/// What to tell the seller when Square's payment screen ends without a payment.
+String paymentErrorMessage(PaymentErrorCode code) {
+  switch (code) {
+    case PaymentErrorCode.canceled:
+      return 'Payment cancelled.';
+    case PaymentErrorCode.locationServicesDisabled:
+    case PaymentErrorCode.locationPermissionNeeded:
+      return 'Turn on location services for Urban Pay to take Tap to Pay payments.';
+    case PaymentErrorCode.deviceClockSkewed:
+    case PaymentErrorCode.deviceTimeDoesNotMatchServerTime:
+      return 'Your phone\'s clock is wrong. Turn on automatic date and time, then try again.';
+    case PaymentErrorCode.noNetwork:
+    case PaymentErrorCode.timeout:
+      return 'No internet connection. Tap to Pay needs the internet; check your connection and try again.';
+    case PaymentErrorCode.notAuthorized:
+      return 'Square signed this phone out. Try the payment again.';
+    case PaymentErrorCode.paymentAlreadyInProgress:
+      return 'A payment is already in progress.';
+    case PaymentErrorCode.obsoleteSdk:
+      return 'Update the Urban Pay app to keep taking card payments.';
+    default:
+      return 'The payment did not go through (${code.name}). No money was taken; please try again.';
+  }
+}
+
+/// Takes Tap to Pay payments with Square's Mobile Payments SDK: the customer taps their card or
+/// phone on the back of the seller's phone (iPhone XS or later on iOS 17.1+, or an NFC Android
+/// phone on Android 9+). The money goes to the seller's own Square account.
 ///
-/// The phone connects as a reader for one garage sale at a time, because Stripe ties each
-/// Tap to Pay payment to the garage sale's address (its Terminal location).
+/// Every payment is approved by the server first (limits, a live garage sale), taken for exactly
+/// that amount, and then recorded by the server after it checks the payment with Square.
 class TapToPayService {
   TapToPayService._();
   static final TapToPayService instance = TapToPayService._();
 
+  final SquareMobilePaymentsSdk _sdk = SquareMobilePaymentsSdk();
   final UrbanPayService _api = UrbanPayService();
-  String? _connectedGarageSaleId;
-  CancelableFuture<PaymentIntent>? _processing;
 
-  Future<void> _ensureInitialized() async {
-    if (Terminal.isInitialized) return;
+  String? _authorizedUid;
+  DateTime? _authorizedUntil;
 
-    // Stripe checks the phone's location for every Tap to Pay payment.
-    final permission = await Permission.locationWhenInUse.request();
-    if (!permission.isGranted) {
+  /// True once signed in to Square's sandbox (test payments with a mock reader, no real money).
+  bool sandbox = false;
+
+  Future<void> _ensurePermissions() async {
+    // Square checks where every payment is taken.
+    final location = await Permission.locationWhenInUse.request();
+    if (!location.isGranted) {
       throw TapToPayException('Allow location access for Urban Pay in your phone settings to take Tap to Pay payments.');
     }
-    await Terminal.init(fetchToken: _api.fetchConnectionToken);
+    // Android: Square identifies the device it is talking to.
+    if (Platform.isAndroid) await Permission.phone.request();
   }
 
-  /// Connects the phone as the reader for [garageSaleId], reconnecting if it was set up for
-  /// a different garage sale.
-  Future<void> connect(String garageSaleId) async {
-    await _ensureInitialized();
+  /// Signs the SDK in as the current seller. The phone's Square token lasts 24 hours, so it is
+  /// renewed when it is close to running out, or when someone else signs in to the app.
+  Future<void> _authorize(String garageSaleId) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final state = await _sdk.authManager.getAuthorizationState();
+    final fresh = _authorizedUntil != null && _authorizedUntil!.isAfter(DateTime.now().add(const Duration(minutes: 10)));
+    if (state == AuthorizationState.authorized && uid == _authorizedUid && fresh) return;
 
-    final connected = await Terminal.instance.getConnectedReader();
-    if (connected != null && _connectedGarageSaleId == garageSaleId) return;
-    if (connected != null) {
-      await Terminal.instance.disconnectReader();
-      _connectedGarageSaleId = null;
+    if (state == AuthorizationState.authorized) await _sdk.authManager.deauthorize();
+    final auth = await _api.authorizeSquareDevice(garageSaleId);
+    try {
+      await _sdk.authManager.authorize(auth.accessToken, auth.locationId);
+    } on AuthorizeError catch (e) {
+      throw TapToPayException(switch (e.code) {
+        AuthorizationErrorCode.noNetwork => 'No internet connection. Check your connection and try again.',
+        AuthorizationErrorCode.locationNotActivatedForCardProcessing =>
+          'Your Square account isn\'t set up to take card payments yet. Finish setting it up in Square.',
+        AuthorizationErrorCode.unsupportedCountry => 'Square Tap to Pay only works in Australia for Urban Pay.',
+        AuthorizationErrorCode.deviceTimeDoesNotMatchServerTime =>
+          'Your phone\'s clock is wrong. Turn on automatic date and time, then try again.',
+        _ => 'Square could not sign this phone in (${e.code.name}). Please try again.',
+      });
     }
-
-    final setup = await _api.prepareTapToPay(garageSaleId);
-    final readers = await Terminal.instance
-        .discoverReaders(TapToPayDiscoveryConfiguration(isSimulated: terminalSimulated))
-        .firstWhere((found) => found.isNotEmpty)
-        .timeout(
-          const Duration(seconds: 30),
-          onTimeout: () => throw TapToPayException('This phone could not start Tap to Pay. Check NFC is turned on and try again.'),
-        );
-
-    await Terminal.instance.connectReader(
-      readers.first,
-      configuration: TapToPayConnectionConfiguration(
-        locationId: setup.locationId,
-        onBehalfOf: setup.onBehalfOf,
-        merchantDisplayName: setup.merchantDisplayName,
-        readerDelegate: _ReaderDelegate(onDisconnected: () => _connectedGarageSaleId = null),
-      ),
-    );
-    _connectedGarageSaleId = garageSaleId;
+    _authorizedUid = uid;
+    _authorizedUntil = auth.expiresAt ?? DateTime.now().add(const Duration(hours: 23));
+    sandbox = auth.sandbox;
+    if (sandbox) {
+      // Square's sandbox has no real Tap to Pay: a floating mock reader takes test payments.
+      try {
+        await _sdk.readerManager.showMockReaderUI();
+      } catch (_) {}
+    }
   }
 
-  /// Takes a card payment for [amount] dollars and records the sale. Returns the Stripe
-  /// PaymentIntent ID. The customer taps their card or phone on the back of this phone.
+  /// On iPhone, the seller accepts Apple's Tap to Pay terms once (linking their Apple ID to their
+  /// Square account) before the first payment. Does nothing on Android.
+  Future<void> _ensureIPhoneReady() async {
+    if (!Platform.isIOS || sandbox) return;
+    try {
+      if (!await _sdk.tapToPaySettings.isDeviceCapable()) {
+        throw TapToPayException('This iPhone can\'t take Tap to Pay payments. It needs an iPhone XS or later on iOS 17.1 or later.');
+      }
+      if (!await _sdk.tapToPaySettings.isAppleAccountLinked()) {
+        await _sdk.tapToPaySettings.linkAppleAccount();
+      }
+    } on TapToPayError catch (e) {
+      throw TapToPayException(switch (e.code) {
+        TapToPayErrorCode.linkingCanceled => 'Accept Apple\'s Tap to Pay terms to take card payments on this iPhone.',
+        TapToPayErrorCode.passcodeDisabled => 'Set a passcode on this iPhone to use Tap to Pay.',
+        TapToPayErrorCode.unsupportedOSVersion => 'Update iOS to use Tap to Pay.',
+        TapToPayErrorCode.unsupportedDeviceModel => 'This iPhone can\'t take Tap to Pay payments (it needs an iPhone XS or later).',
+        _ => 'Tap to Pay could not be set up on this iPhone (${e.code.name}).',
+      });
+    }
+  }
+
+  /// Takes a card payment for [amount] dollars and records the sale. Returns the Square payment ID.
   Future<String> charge({
     required String garageSaleId,
     required double amount,
     required String description,
   }) async {
+    await _ensurePermissions();
+    await _authorize(garageSaleId);
+    await _ensureIPhoneReady();
+
+    final CardPaymentApproval approval =
+        await _api.startCardPayment(amount: amount, description: description, garageSaleId: garageSaleId);
+
+    final Payment payment;
     try {
-      await connect(garageSaleId);
-
-      final created = await _api.createPaymentIntent(
-        amount: amount,
-        description: description,
-        garageSaleId: garageSaleId,
-        channel: 'tap_to_pay',
+      payment = await _sdk.paymentManager.startPayment(
+        PaymentParameters(
+          amountMoney: Money(amount: approval.amountCents, currencyCode: CurrencyCode.aud),
+          appFeeMoney: approval.appFeeCents > 0
+              ? Money(amount: approval.appFeeCents, currencyCode: CurrencyCode.aud)
+              : null,
+          paymentAttemptId: newPaymentAttemptId(),
+          referenceId: approval.referenceId,
+          locationId: approval.locationId,
+          note: approval.note,
+          // Online only: Tap to Pay can't take offline payments, and the server must be able to
+          // check each payment with Square straight away.
+          processingMode: ProcessingMode.onlineOnly,
+          autocomplete: true,
+          allowCardSurcharge: false,
+        ),
+        const PromptParameters(mode: PromptMode.defaultMode, additionalPaymentMethods: []),
       );
-      final intent = await Terminal.instance.retrievePaymentIntent(created.clientSecret);
-
-      final processing = Terminal.instance.processPaymentIntent(intent, skipTipping: true);
-      _processing = processing;
-      final PaymentIntent result;
-      try {
-        result = await processing;
-      } finally {
-        _processing = null;
-      }
-      if (result.status != PaymentIntentStatus.succeeded) {
-        throw TapToPayException('The payment did not go through (${result.status.name}). Please try again.');
-      }
-
-      await _recordSale(result.id, description);
-      return result.id;
-    } on TerminalException catch (e) {
-      throw TapToPayException(_friendlyMessage(e));
+    } on PaymentError catch (e) {
+      throw TapToPayException(paymentErrorMessage(e.code));
+    } on ArgumentError {
+      throw TapToPayException('The payment did not go through. No money was taken; please try again.');
     }
+
+    final paymentId = payment.id;
+    if (payment is! OnlinePayment || payment.status != PaymentStatus.complete || paymentId == null) {
+      throw TapToPayException('The payment did not complete. Check your Square Dashboard before trying again.');
+    }
+
+    await _recordSale(paymentId, approval.referenceId, description);
+    return paymentId;
   }
 
   /// Stops waiting for the customer's card.
-  Future<void> cancel() async => _processing?.cancel();
+  Future<void> cancel() async {
+    try {
+      await _sdk.paymentManager.cancelPayment();
+    } catch (_) {}
+  }
+
+  /// Signs Square out of this phone (when the seller signs out of the app).
+  Future<void> signOut() async {
+    _authorizedUid = null;
+    _authorizedUntil = null;
+    try {
+      await _sdk.authManager.deauthorize();
+    } catch (_) {}
+  }
 
   // The customer has already paid at this point, so a failed save is retried before giving up.
-  Future<void> _recordSale(String paymentIntentId, String description) async {
+  Future<void> _recordSale(String paymentId, String referenceId, String description) async {
     for (var attempt = 1; ; attempt++) {
       try {
-        await _api.recordCardSale(
-          paymentIntentId: paymentIntentId,
-          description: description,
-          paymentMethod: 'tap_to_pay',
-        );
+        await _api.recordCardSale(paymentId: paymentId, referenceId: referenceId, description: description);
         return;
       } catch (e) {
         if (attempt == 3) {
           throw TapToPayException(
             'The customer has paid, but the sale could not be saved to your records. '
-            'Payment reference: $paymentIntentId. Check your connection; the payment is safe in Stripe.',
+            'Payment reference: $paymentId. Check your connection; the payment is safe in Square.',
           );
         }
         await Future<void>.delayed(Duration(seconds: attempt * 2));
       }
     }
   }
-
-  String _friendlyMessage(TerminalException e) {
-    switch (e.code) {
-      case TerminalExceptionCode.canceled:
-        return 'Payment cancelled.';
-      case TerminalExceptionCode.locationServicesDisabled:
-        return 'Turn on location services to take Tap to Pay payments.';
-      case TerminalExceptionCode.tapToPayUnsupportedDevice:
-        return 'This phone does not support Tap to Pay (it needs NFC and a secure hardware keystore).';
-      case TerminalExceptionCode.tapToPayUnsupportedOperatingSystemVersion:
-        return 'Update your phone\'s operating system to use Tap to Pay.';
-      case TerminalExceptionCode.tapToPayDeviceTampered:
-        return 'Tap to Pay cannot run on a rooted or modified phone.';
-      case TerminalExceptionCode.tapToPayDebugNotSupported:
-        return 'Tap to Pay does not run in development builds. Use a release build, or a simulated reader for testing.';
-      case TerminalExceptionCode.tapToPayInsecureEnvironment:
-        return 'Close screen recording or other apps using the camera, then try again.';
-      default:
-        return e.message.isNotEmpty ? e.message : 'Tap to Pay failed (${e.code.name}).';
-    }
-  }
-}
-
-class _ReaderDelegate extends TapToPayReaderDelegate {
-  final VoidCallback onDisconnected;
-  _ReaderDelegate({required this.onDisconnected});
-
-  @override
-  void onDisconnect(DisconnectReason reason) => onDisconnected();
-
-  // Required on iOS: Apple's Tap to Pay prepares itself (a short "configuring" step) the first
-  // time it's used on a phone. Its progress is shown by the system, so nothing extra is needed.
-  @override
-  void onStartInstallingUpdate(ReaderSoftwareUpdate update, Cancellable cancelUpdate) {}
-
-  @override
-  void onReportReaderSoftwareUpdateProgress(double progress) {}
-
-  @override
-  void onFinishInstallingUpdate(ReaderSoftwareUpdate? update, TerminalException? exception) {}
-
-  @override
-  void onRequestReaderDisplayMessage(ReaderDisplayMessage message) {}
-
-  @override
-  void onRequestReaderInput(List<ReaderInputOption> options) {}
 }

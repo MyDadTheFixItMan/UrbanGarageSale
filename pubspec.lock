@@ -150,14 +150,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.0"
-  flutter_stripe:
-    dependency: "direct main"
-    description:
-      name: flutter_stripe
-      sha256: "6064e5f8b3c16b7cbeb5ced10246ffd63b47e2a642e1c0734ab60e8f47098343"
-      url: "https://pub.dev"
-    source: hosted
-    version: "14.2.0"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -204,10 +196,10 @@ packages:
     dependency: transitive
     description:
       name: json_annotation
-      sha256: cb09e7dac6210041fad964ed7fbee004f14258b4eca4040f72d1234062ace4c8
+      sha256: "2a743920d81b7910627f68ee2c9ac1fc0bfee32b9fc3403587d7c6791ca12f80"
       url: "https://pub.dev"
     source: hosted
-    version: "4.11.0"
+    version: "4.12.0"
   leak_tracker:
     dependency: transitive
     description:
@@ -256,14 +248,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.13.0"
-  mek_stripe_terminal:
-    dependency: "direct main"
-    description:
-      name: mek_stripe_terminal
-      sha256: f074f2611fa36c0fd4f412975c7e7ae8594d89390a78ac3e8799bf872c6a54de
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.7.3"
   meta:
     dependency: transitive
     description:
@@ -365,6 +349,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.10.1"
+  square_mobile_payments_sdk:
+    dependency: "direct main"
+    description:
+      name: square_mobile_payments_sdk
+      sha256: f6bf65433fc26aaf0ba6f7b7333186fd42c9304a1a9ddac634bd081a88c637a9
+      url: "https://pub.dev"
+    source: hosted
+    version: "2026.10.3"
   stack_trace:
     dependency: transitive
     description:
@@ -389,30 +381,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
-  stripe_android:
-    dependency: transitive
-    description:
-      name: stripe_android
-      sha256: a027548e346821dd591eed596769eb49332155b5b3153340e14b4065ab68ba03
-      url: "https://pub.dev"
-    source: hosted
-    version: "14.2.0"
-  stripe_ios:
-    dependency: transitive
-    description:
-      name: stripe_ios
-      sha256: f0d3964a1c60303bd456215944974a0aa6f9d985fbf394cbac451975f42e18db
-      url: "https://pub.dev"
-    source: hosted
-    version: "14.2.0"
-  stripe_platform_interface:
-    dependency: transitive
-    description:
-      name: stripe_platform_interface
-      sha256: e35f2a0954d4a8872a61a4f251992cb3e1a3d9bbeed676f598e6206cc9fad270
-      url: "https://pub.dev"
-    source: hosted
-    version: "14.2.0"
   term_glyph:
     dependency: transitive
     description:
@@ -471,4 +439,4 @@ packages:
     version: "3.1.4"
 sdks:
   dart: ">=3.12.0 <4.0.0"
-  flutter: ">=3.44.0"
+  flutter: ">=3.47.0"

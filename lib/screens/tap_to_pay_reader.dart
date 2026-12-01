@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../models/sale.dart';
 import '../services/tap_to_pay_service.dart';
 import '../services/urban_pay_service.dart';
+import '../config/api_config.dart';
 
 /// Takes card payments with the phone itself: the customer taps their card or phone on the
 /// back of the seller's phone. No separate card reader is needed.
@@ -106,7 +107,7 @@ class _TapToPayReaderState extends State<TapToPayReader> {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            if (terminalSimulated)
+            if (squareSandbox)
               Container(
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(12),
@@ -115,7 +116,7 @@ class _TapToPayReaderState extends State<TapToPayReader> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Text(
-                  'Test mode: payments use Stripe\'s simulated reader. No real card is charged.',
+                  'Test mode (Square sandbox): pay with the floating mock reader. No real card is charged.',
                 ),
               ),
             _garageSaleCard(),

@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/urban_pay_home.dart';
+import 'services/tap_to_pay_service.dart';
 import 'firebase_options.dart';
 import 'config/api_config.dart';
-
-const stripePublishableKey = String.fromEnvironment('STRIPE_PUBLISHABLE_KEY', defaultValue: '');
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,22 +16,23 @@ void main() async {
   Intl.defaultLocale = 'en_AU';
   await initializeDateFormatting('en_AU');
 
-  // A staging build must use Stripe test mode and a non-live API, so test data never mixes with live.
-  if (firebaseEnv == 'staging' &&
-      (!stripePublishableKey.startsWith('pk_test_') || apiBaseUrl == productionApiBaseUrl)) {
-    throw StateError('FIREBASE_ENV=staging needs a pk_test_ key and a non-production API_BASE_URL.');
+  // Square's Mobile Payments SDK is started natively at launch with this ID.
+  if (squareApplicationId.isEmpty) {
+    throw StateError('Missing SQUARE_APPLICATION_ID (set via --dart-define).');
+  }
+  // A staging build must use Square's sandbox and a non-live API, so test data never mixes with live.
+  if (firebaseEnv == 'staging' && (!squareSandbox || apiBaseUrl == productionApiBaseUrl)) {
+    throw StateError('FIREBASE_ENV=staging needs a sandbox SQUARE_APPLICATION_ID and a non-production API_BASE_URL.');
   }
 
   // Initialize Firebase
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // Initialize Stripe with your publishable key
-  if (stripePublishableKey.isEmpty) {
-    throw StateError('Missing STRIPE_PUBLISHABLE_KEY (set via --dart-define).');
-  }
-  Stripe.publishableKey = stripePublishableKey;
-  // Stripe Terminal (Tap to Pay) starts when the seller first opens the Tap to Pay tab, after
-  // asking for location permission (services/tap_to_pay_service.dart).
+  // Sign Square out of the phone when the seller signs out, so the next person can't take
+  // payments into their account. Square is signed in when they first take a Tap to Pay payment.
+  FirebaseAuth.instance.authStateChanges().listen((user) {
+    if (user == null) TapToPayService.instance.signOut();
+  });
 
   runApp(const MyApp());
 }

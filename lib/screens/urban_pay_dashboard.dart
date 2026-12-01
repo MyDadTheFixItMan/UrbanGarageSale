@@ -6,7 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import '../models/sale.dart';
 import '../services/urban_pay_service.dart';
-import 'urban_pay_payment.dart';
+import 'tap_to_pay_reader.dart';
 import 'manual_cash_entry.dart';
 
 class UrbanPayDashboard extends StatefulWidget {
@@ -25,7 +25,7 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
   late SellerStats _stats;
   late List<Sale> _recentSales;
   bool _isLoading = true;
-  bool _stripeConnected = false;
+  bool _cardPaymentsReady = false;
   String? _error;
 
   @override
@@ -42,9 +42,9 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
         _error = null;
       });
 
-      // Check Stripe status
+      // Card payments are ready once the seller has connected Square and Square accepts cards.
       final userDoc = await _firestore.collection('users').doc(_sellerId).get();
-      final hasStripe = userDoc.data()?['stripeConnectId'] != null;
+      final cardPaymentsReady = cardPaymentsReadyFor(userDoc.data());
 
       final stats = await _urbanPayService.getSellerStats(_sellerId);
       final sales = await _urbanPayService.getSalesHistory(_sellerId);
@@ -52,7 +52,7 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
       setState(() {
         _stats = stats;
         _recentSales = sales.take(10).toList();
-        _stripeConnected = hasStripe;
+        _cardPaymentsReady = cardPaymentsReady;
         _isLoading = false;
       });
     } catch (e) {
@@ -78,7 +78,7 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
     Navigator.of(context)
         .push(
           MaterialPageRoute(
-            builder: (context) => const UrbanPayPaymentScreen(),
+            builder: (context) => const TapToPayReader(),
           ),
         )
         .then((_) => _loadData());
@@ -143,15 +143,15 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
                   padding: const EdgeInsets.all(16.0),
                   child: Column(
                     children: [
-                      // Stripe Status Card
+                      // Card payments (Square) status
                       Card(
-                        color: _stripeConnected
+                        color: _cardPaymentsReady
                             ? Colors.green[50]
                             : Colors.orange[50],
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                           side: BorderSide(
-                            color: _stripeConnected
+                            color: _cardPaymentsReady
                                 ? Colors.green.shade200
                                 : Colors.orange.shade200,
                           ),
@@ -162,7 +162,7 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
                             children: [
                               Icon(
                                 Icons.credit_card,
-                                color: _stripeConnected
+                                color: _cardPaymentsReady
                                     ? Colors.green.shade700
                                     : Colors.orange.shade700,
                                 size: 28,
@@ -173,14 +173,14 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      _stripeConnected
+                                      _cardPaymentsReady
                                           ? 'Card Payments Enabled'
                                           : 'Card Payments Not Enabled',
                                       style: TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w600,
                                         color: Color(
-                                          _stripeConnected
+                                          _cardPaymentsReady
                                               ? 0xFF001F3F
                                               : 0xFF1F3F2F,
                                         ),
@@ -188,12 +188,12 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      _stripeConnected
+                                      _cardPaymentsReady
                                           ? 'You can accept Tap to Pay and card payments'
-                                          : 'Enable card payments in your profile to accept Tap to Pay',
+                                          : 'Connect Square in your Profile on the website to accept Tap to Pay',
                                       style: TextStyle(
                                         fontSize: 12,
-                                        color: _stripeConnected
+                                        color: _cardPaymentsReady
                                             ? Colors.green.shade700
                                             : Colors.orange.shade700,
                                       ),
@@ -208,7 +208,7 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
                       const SizedBox(height: 20),
 
                       // Tap to Pay Active Banner
-                      if (_stripeConnected)
+                      if (_cardPaymentsReady)
                         Card(
                           color: Colors.blue[50],
                           shape: RoundedRectangleBorder(
@@ -253,7 +253,7 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
                             ),
                           ),
                         ),
-                      if (_stripeConnected) const SizedBox(height: 20),
+                      if (_cardPaymentsReady) const SizedBox(height: 20),
 
                       // Quick Stats Section
                       Row(
@@ -328,9 +328,9 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
                         children: [
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: _openPaymentScreen,
-                              icon: const Icon(Icons.payment),
-                              label: const Text('Card Payment'),
+                              onPressed: _cardPaymentsReady ? _openPaymentScreen : null,
+                              icon: const Icon(Icons.contactless),
+                              label: const Text('Tap to Pay'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF001F3F),
                                 foregroundColor: Colors.white,
@@ -417,22 +417,20 @@ class _UrbanPayDashboardState extends State<UrbanPayDashboard> {
                                                     ),
                                                 decoration: BoxDecoration(
                                                   color:
-                                                      sale.paymentMethod ==
-                                                          'card'
+                                                      sale.isCard
                                                       ? Colors.blue[50]
                                                       : Colors.green[50],
                                                   borderRadius:
                                                       BorderRadius.circular(4),
                                                 ),
                                                 child: Text(
-                                                  sale.paymentMethod == 'card'
+                                                  sale.isCard
                                                       ? 'Card'
                                                       : 'Cash',
                                                   style: TextStyle(
                                                     fontSize: 11,
                                                     color:
-                                                        sale.paymentMethod ==
-                                                            'card'
+                                                        sale.isCard
                                                         ? Colors.blue
                                                         : Colors.green,
                                                     fontWeight: FontWeight.w600,

@@ -1,4 +1,4 @@
-// Pure helpers for the Cloud Functions: no Firebase or Stripe, so they are unit tested directly
+// Pure helpers for the Cloud Functions: no Firebase or Square, so they are unit tested directly
 // (functions/test/helpers.test.js).
 
 // Firestore document IDs taken from a request: letters, digits, _ and - only, so a value such as
@@ -304,10 +304,11 @@ function completedPhotoCutoff(now = new Date(), days = COMPLETED_PHOTO_DAYS) {
     return melbourneDate(new Date(now.getTime() - days * 24 * 60 * 60 * 1000));
 }
 
-// Listings that were never paid for: saved drafts, and publishes abandoned at Stripe Checkout.
+// Listings that were never paid for: saved drafts, and publishes abandoned at the Square checkout.
 const UNPAID_STATUSES = ['draft', 'pending_payment'];
-// Longer than a Stripe Checkout session stays open (24 hours), so a listing can't be deleted
-// while its seller is paying.
+// Starting a checkout restarts this clock, so a listing isn't deleted while its seller is paying.
+// Square checkout pages don't expire; one paid after its listing has gone is refunded
+// (lib/listingPayments.js).
 const DRAFT_LIFETIME_MS = 2 * 24 * 60 * 60 * 1000;
 
 // A listing that can still be paid for. Anything else has been paid, approved, rejected or ended,
@@ -326,11 +327,17 @@ function isExpiredDraft(listing, now = Date.now(), lifetimeMs = DRAFT_LIFETIME_M
     return Number.isFinite(created) && created + lifetimeMs < now;
 }
 
-// Listing-fee payments that a rejection should refund: completed Stripe payments with a
-// PaymentIntent that haven't been refunded yet.
+// Listing-fee payments that a rejection should refund: completed Square payments (transaction_id
+// is Square's payment ID) that haven't been refunded yet.
 function refundablePayments(payments) {
-    return payments.filter((p) => p.payment_method === 'stripe' && p.status === 'completed' &&
-        typeof p.transaction_id === 'string' && p.transaction_id.startsWith('pi_'));
+    return payments.filter((p) => p.payment_method === 'square' && p.status === 'completed' &&
+        isDocId(p.transaction_id));
+}
+
+// Completed listing fees paid through Stripe before the move to Square. Nothing here can refund
+// them any more: a rejection of one of these needs a refund by hand in the Stripe Dashboard.
+function legacyStripePayments(payments) {
+    return payments.filter((p) => p.payment_method === 'stripe' && p.status === 'completed');
 }
 
 // True when the ID token's sign-in time (auth_time, seconds) is within the last windowSeconds.
@@ -342,31 +349,27 @@ function recentlySignedIn(token, windowSeconds, nowMs = Date.now()) {
     return age >= -60 && age <= windowSeconds;
 }
 
-// Where Stripe Checkout sends the seller back to. On the website: the Payment page, which checks
-// the payment, or the listing's edit page if they cancel. In the iPhone app Checkout opens in a
-// Safari sheet where the seller isn't signed in, so it goes to a public page that only says to tap
-// Done (/app-payment-done); the webhook records the payment. `app` must be exactly true.
+// Where the Square checkout sends the seller once they have paid (Square has no cancel page: a
+// seller who changes their mind just goes back). On the website: the Payment page, which asks the
+// server to check the payment with Square. Nothing in this address is trusted; it only says which
+// listing to check. In the iPhone app the checkout opens in a Safari sheet where the seller isn't
+// signed in, so it goes to a public page that only says to tap Done (/app-payment-done); the
+// webhook records the payment. `app` must be exactly true.
 /**
  * @param {string} appUrl the website's address
  * @param {string} saleId
  * @param {boolean} [app]
  */
-function checkoutReturnUrls(appUrl, saleId, app = false) {
+function checkoutRedirectUrl(appUrl, saleId, app = false) {
     if (app === true) {
-        return {
-            success_url: `${appUrl}/app-payment-done?status=success`,
-            cancel_url: `${appUrl}/app-payment-done?status=cancel`,
-        };
+        return `${appUrl}/app-payment-done?status=success`;
     }
-    return {
-        success_url: `${appUrl}/Payment?id=${saleId}&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${appUrl}/CreateListing?edit=${saleId}`,
-    };
+    return `${appUrl}/Payment?id=${encodeURIComponent(saleId)}&paid=1`;
 }
 
 module.exports = {
     isDocId,
-    checkoutReturnUrls,
+    checkoutRedirectUrl,
     recentlySignedIn,
     isRole,
     escapeHtml,
@@ -381,6 +384,7 @@ module.exports = {
     isUnpaidListing,
     isExpiredDraft,
     refundablePayments,
+    legacyStripePayments,
     EMAIL_COLOURS,
     EMAIL_FONT,
     EMAIL_ADMIN_NOTE,

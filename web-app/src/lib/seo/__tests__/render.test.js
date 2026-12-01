@@ -182,7 +182,7 @@ describe('Event data', () => {
     });
 });
 
-describe("the iPhone app's Stripe return page", () => {
+describe("the iPhone app's checkout return page", () => {
     it('is a known page, left out of search results and the sitemap', () => {
         expect(resolveRoute('/app-payment-done', '?status=success')).toEqual({ type: 'static', page: 'AppPaymentDone' });
         expect(staticPage('AppPaymentDone').head).toContain('noindex');

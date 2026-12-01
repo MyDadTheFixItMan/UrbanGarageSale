@@ -32,8 +32,8 @@ async function coordinatesFor(form) {
     throw new Error('Failed to geocode address. Please check the address and try again.');
 }
 
-// Sends the seller to Stripe Checkout for the listing fee. Resolves to false if it couldn't, or,
-// in the iPhone app, once the seller has closed Checkout (it opens over the app there).
+// Sends the seller to the Square checkout for the listing fee. Resolves to false if it couldn't, or,
+// in the iPhone app, once the seller has closed the checkout (it opens over the app there).
 async function startCheckout(saleId) {
     if (window.self !== window.top) {
         toast.error('Checkout only works from published apps. Please open this app in a new tab.');
@@ -41,8 +41,8 @@ async function startCheckout(saleId) {
     }
     try {
         toast.success('Redirecting to payment...');
-        // In the iPhone app Stripe returns to a page that needs no sign-in (AppPaymentDone).
-        const result = await firebase.functions.invoke('createStripeCheckout', isNativeApp() ? { saleId, app: true } : { saleId });
+        // In the iPhone app the checkout returns to a page that needs no sign-in (AppPaymentDone).
+        const result = await firebase.functions.invoke('createListingCheckout', isNativeApp() ? { saleId, app: true } : { saleId });
         if (!result.url) throw new Error('No checkout URL returned');
         if (await openCheckout(result.url) === 'redirected') return true;
         toast.success('Your listing shows as paid in My Listings once the payment goes through.');
@@ -260,7 +260,7 @@ export default function CreateListing() {
                 goToProfile();
             } else {
                 // Retrying here would save the listing a second time, so a failed start goes to the
-                // profile. So does closing Checkout in the app, with the listings refreshed.
+                // profile. So does closing the checkout in the app, with the listings refreshed.
                 if (!(await startCheckout(id))) {
                     queryClient.invalidateQueries({ queryKey: ['userListings'] });
                     goToProfile();

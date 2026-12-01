@@ -480,10 +480,10 @@ test('clients may only record a $0 free-period payment for their own free listin
     garage_sale_id: 'free', user_id: 'alice', amount: 0, payment_method: 'free_period', status: 'completed', ...overrides,
   });
   await assertSucceeds(setDoc(doc(db, 'payments/p1'), payment()));
-  await assertFails(setDoc(doc(db, 'payments/p2'), payment({ amount: 10, payment_method: 'stripe' })));
+  await assertFails(setDoc(doc(db, 'payments/p2'), payment({ amount: 10, payment_method: 'square' })));
   await assertFails(setDoc(doc(db, 'payments/p3'), payment({ garage_sale_id: 'unpaid' })));
   await assertFails(setDoc(doc(as.user('bob'), 'payments/p4'), payment({ user_id: 'bob' })));
-  await assertFails(setDoc(doc(db, 'payments/p5'), payment({ transaction_id: 'pi_fake' })));
+  await assertFails(setDoc(doc(db, 'payments/p5'), payment({ transaction_id: 'fakeSquarePayment' })));
 });
 
 test('payments are readable by their owner and admins only; updates are admin only', async () => {
@@ -578,9 +578,10 @@ test('sellers cannot record a free-code payment or publish with a code from the 
 
 // ---------- Server-only collections ----------
 
-test('auditLog, oauth_states and rateLimits have no client access', async () => {
+test('auditLog, oauth_states, rateLimits and listingCheckouts have no client access', async () => {
   await seed('auditLog/a', { action: 'setUserRole' });
-  for (const path of ['auditLog/a', 'oauth_states/s', 'rateLimits/r']) {
+  await seed('listingCheckouts/o', { sale_id: 'a', user_id: 'alice', order_id: 'o' });
+  for (const path of ['auditLog/a', 'oauth_states/s', 'rateLimits/r', 'listingCheckouts/o']) {
     await assertFails(getDoc(doc(as.admin(), path)), path);
     await assertFails(setDoc(doc(as.admin(), path), { x: 1 }), path);
   }

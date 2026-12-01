@@ -1,6 +1,6 @@
 // The iPhone app (ios-app/ in this repo) is a Capacitor shell that opens this website. Inside it,
 // Capacitor adds `window.Capacitor` before the page's own scripts run, and a few things work
-// better through the phone's own features: the share sheet, location, Stripe Checkout, and
+// better through the phone's own features: the share sheet, location, the Square checkout, and
 // Google / Apple sign-in (Google refuses to sign in inside an app's web view). Everything here
 // does nothing in a normal browser, so the website behaves exactly as before. Capacitor's code is
 // only downloaded inside the app. @capacitor/core is pinned to the version in ios-app/package.json:
@@ -71,10 +71,10 @@ export async function nativeShare({ title, text, url }) {
 }
 
 /**
- * Opens Stripe Checkout. On the website the page goes to Checkout as before. In the app it opens
- * in a Safari sheet over the app (3-D Secure, bank pages and Apple Pay work there, and Stripe's
- * page never gets the app's native features), and this resolves once the person closes the sheet.
- * Stripe's webhook marks the listing paid, so the caller just refreshes and moves on.
+ * Opens the Square checkout for a listing fee. On the website the page goes to the checkout. In the
+ * app it opens in a Safari sheet over the app (3-D Secure, bank pages and Apple Pay work there, and
+ * Square's page never gets the app's native features), and this resolves once the person closes
+ * the sheet. The Square webhook marks the listing paid, so the caller just refreshes and moves on.
  * @param {string} url
  * @returns {Promise<'redirected' | 'closed'>}
  */

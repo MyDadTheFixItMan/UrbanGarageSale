@@ -5,7 +5,6 @@ const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https')
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onDocumentWritten } = require('firebase-functions/v2/firestore');
 const logger = require('firebase-functions/logger');
-const Stripe = require('stripe');
 const { Anthropic } = require('@anthropic-ai/sdk');
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
@@ -14,8 +13,10 @@ const { getStorage } = require('firebase-admin/storage');
 const sgMail = require('@sendgrid/mail');
 const {
     isDocId, recentlySignedIn, isRole, emailText, approvalEmailHtml, rejectionEmailHtml, editRefusedEmailHtml, contactResponseEmailHtml, listingPhotoPaths, unusedPhotoPaths, melbourneDate, completedPhotoCutoff, COMPLETED_PHOTO_DAYS, UNPAID_STATUSES, DRAFT_LIFETIME_MS,
-    isUnpaidListing, isExpiredDraft, refundablePayments, storagePathFromUrl, SUPPORT_EMAIL, checkoutReturnUrls,
+    isUnpaidListing, isExpiredDraft, refundablePayments, legacyStripePayments, storagePathFromUrl, SUPPORT_EMAIL, checkoutRedirectUrl,
 } = require('./lib/helpers');
+const square = require('./lib/square');
+const { createListingPayments } = require('./lib/listingPayments');
 const listingReview = require('./lib/listingReview');
 const { publicListing, listingAddress } = require('./lib/publicListing');
 const freeCodes = require('./lib/freeListingCodes');
@@ -39,15 +40,18 @@ const auth = getAuth();
 const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === 'true';
 const callable = (secrets, handler) => onCall({ secrets, enforceAppCheck: ENFORCE_APP_CHECK }, handler);
 
-let stripe = null;
-function getStripe() {
-    if (!stripe) {
-        if (!process.env.STRIPE_SECRET_KEY) {
+// Square takes the listing fees (lib/square.js). Functions that talk to Square declare these.
+const SQUARE_SECRETS = ['SQUARE_ACCESS_TOKEN', 'SQUARE_LOCATION_ID', 'SQUARE_ENVIRONMENT'];
+let squareClient = null;
+function getSquare() {
+    if (!squareClient) {
+        const config = square.squareConfig();
+        if (!config) {
             throw new HttpsError('failed-precondition', 'Payments are not configured');
         }
-        stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+        squareClient = square.createSquareClient(config);
     }
-    return stripe;
+    return squareClient;
 }
 
 // Returns false (and sends nothing) when SendGrid isn't configured. Secret Manager can't hold an
@@ -69,7 +73,7 @@ async function sendEmail(message) {
 
 // Listing fee in cents (AUD). Must match LISTING_FEE_AUD in web-app/src/lib/pricing.js.
 const LISTING_FEE_CENTS = 1000;
-// Public URL of the web app, used for Stripe redirects and email links (e.g. https://urbangaragesales.com.au).
+// Public URL of the web app, used for the checkout's return address and email links (e.g. https://urbangaragesales.com.au).
 const APP_URL = process.env.APP_URL;
 const FROM_EMAIL = process.env.SENDGRID_FROM_EMAIL || 'notification@urbangaragesales.com.au';
 
@@ -146,77 +150,19 @@ async function deleteStorageFiles(paths) {
     await Promise.all(paths.map((path) => bucket.file(path).delete({ ignoreNotFound: true })));
 }
 
-// Refunds one listing-fee payment. The idempotency key makes retrying safe.
-async function refundPayment(paymentId, paymentIntent, saleId) {
-    const refund = await getStripe().refunds.create(
-        { payment_intent: paymentIntent, reason: 'requested_by_customer', metadata: { sale_id: saleId } },
-        { idempotencyKey: `listing-refund-${paymentId}` },
-    );
-    await db.collection('payments').doc(paymentId).update({
-        status: 'refunded',
-        refund_id: refund.id,
-        refunded_at: FieldValue.serverTimestamp(),
-    });
-    return refund;
-}
-
-// Marks a listing paid from a completed Checkout session, and returns whether it did. Idempotent:
-// the payment record is keyed by the Checkout session ID, so verifying twice (or via webhook)
-// changes nothing. Only an unpaid listing can be paid for. A Checkout session left open can be
-// paid after that has changed, and it must not put a live or rejected listing back in the
-// approval queue, where rejecting it would refund a sale that has already run. Those payments are
-// refunded instead, and refund_due lets a Stripe webhook retry finish one that failed.
-async function recordListingPayment(session) {
-    const saleId = session.metadata?.sale_id;
-    const userId = session.metadata?.user_id;
-    if (!isDocId(saleId) || !userId || session.payment_status !== 'paid') {
-        return false;
-    }
-
-    const paymentRef = db.collection('payments').doc(session.id);
-    const listingRef = db.collection('garageSales').doc(saleId);
-
-    const status = await db.runTransaction(async (tx) => {
-        const [payment, listing] = await Promise.all([tx.get(paymentRef), tx.get(listingRef)]);
-        if (payment.exists) return payment.data().status;
-
-        const payable = listing.exists && listing.data().user_id === userId && isUnpaidListing(listing.data());
-        const newStatus = payable ? 'completed' : 'refund_due';
-        tx.set(paymentRef, {
-            garage_sale_id: saleId,
-            user_id: userId,
-            user_email: session.customer_details?.email || session.customer_email || null,
-            amount: (session.amount_total || 0) / 100,
-            currency: (session.currency || 'aud').toUpperCase(),
-            status: newStatus,
-            payment_method: 'stripe',
-            transaction_id: session.payment_intent,
-            checkout_session_id: session.id,
-            created_at: FieldValue.serverTimestamp(),
-        });
-
-        if (payable) {
-            tx.update(listingRef, { status: 'pending_approval', payment_status: 'paid' });
-        }
-        return newStatus;
-    });
-
-    if (status === 'refund_due') {
-        logger.warn(`Refunding payment ${session.id}: listing ${saleId} can't be paid for`);
-        await refundPayment(session.id, session.payment_intent, saleId);
-    }
-    return status === 'completed';
-}
+// Listing fees through Square (lib/listingPayments.js).
+const listingPayments = createListingPayments({ db, FieldValue, getSquare, logger, feeCents: LISTING_FEE_CENTS });
 
 // ---------------------------------------------------------------------------
 // Listing fees
 // ---------------------------------------------------------------------------
 
-// Create Stripe Checkout for the listing fee
-exports.createStripeCheckout = callable(['STRIPE_SECRET_KEY'], async (request) => {
+// Start a Square checkout for the listing fee and return its address. The website and the iPhone
+// app both open it with openCheckout (web-app/src/lib/nativeApp.js).
+exports.createListingCheckout = callable(SQUARE_SECRETS, async (request) => {
     const { uid } = requireAuth(request);
-    await rateLimit(uid, 'createStripeCheckout', 10);
-    // True when Checkout was started from the iPhone app (web-app/src/lib/nativeApp.js).
+    await rateLimit(uid, 'createListingCheckout', 10);
+    // True when the checkout was started from the iPhone app (web-app/src/lib/nativeApp.js).
     const fromApp = request.data?.app;
     if (fromApp !== undefined && typeof fromApp !== 'boolean') {
         throw new HttpsError('invalid-argument', 'app must be true or false');
@@ -230,95 +176,70 @@ exports.createStripeCheckout = callable(['STRIPE_SECRET_KEY'], async (request) =
     if (!isUnpaidListing(listingData)) {
         throw new HttpsError('failed-precondition', 'This listing has already been paid for or has ended');
     }
+    getSquare(); // Says "Payments are not configured" before anything changes.
 
     // Restart the unpaid clock, so cleanupExpiredDrafts can't delete the listing mid-payment.
     await listing.ref.update({ draft_expires_at: new Date(Date.now() + DRAFT_LIFETIME_MS).toISOString() });
 
     try {
         const user = await auth.getUser(uid);
-        const session = await getStripe().checkout.sessions.create({
-            mode: 'payment',
-            line_items: [
-                {
-                    price_data: {
-                        currency: 'aud',
-                        product_data: {
-                            name: `Garage sale listing: ${(listingData.title || 'Untitled').slice(0, 80)}`,
-                            description: 'Publish your garage sale on Urban Garage Sales. Price includes GST.',
-                        },
-                        unit_amount: LISTING_FEE_CENTS,
-                    },
-                    quantity: 1,
-                },
-            ],
-            customer_email: user.email,
-            client_reference_id: listing.id,
-            ...checkoutReturnUrls(APP_URL, listing.id, fromApp === true),
-            metadata: { sale_id: listing.id, user_id: uid },
-            payment_intent_data: {
-                metadata: { sale_id: listing.id, user_id: uid },
-            },
+        const url = await listingPayments.startCheckout({
+            saleId: listing.id,
+            userId: uid,
+            title: listingData.title,
+            email: user.email,
+            redirectUrl: checkoutRedirectUrl(APP_URL, listing.id, fromApp === true),
         });
-
-        return { url: session.url };
+        return { url };
     } catch (error) {
-        logger.error('Stripe checkout error', error);
-        throw new HttpsError('internal', 'Failed to create checkout session');
+        logger.error('Square checkout error', error);
+        throw new HttpsError('internal', 'Failed to create checkout');
     }
 });
 
-// Verify a completed Checkout session when the seller returns from Stripe
-exports.verifyStripePayment = callable(['STRIPE_SECRET_KEY'], async (request) => {
+// When the seller comes back to the Payment page from the Square checkout: check with Square
+// whether they paid, and record it. Only the listing ID comes from the browser.
+exports.verifyListingPayment = callable(SQUARE_SECRETS, async (request) => {
     const { uid } = requireAuth(request);
-    await rateLimit(uid, 'verifyStripePayment', 20);
-    const { sessionId, saleId } = request.data || {};
+    await rateLimit(uid, 'verifyListingPayment', 20);
+    const listing = await getOwnedListing(request.data?.saleId, uid);
+    getSquare();
 
-    if (typeof sessionId !== 'string' || !/^cs_[A-Za-z0-9_]{1,250}$/.test(sessionId) || !isDocId(saleId)) {
-        throw new HttpsError('invalid-argument', 'Missing sessionId or saleId');
-    }
-
-    let session;
     try {
-        session = await getStripe().checkout.sessions.retrieve(sessionId);
-    } catch {
-        throw new HttpsError('not-found', 'Payment session not found');
+        return await listingPayments.verifyReturn({ saleId: listing.id, userId: uid });
+    } catch (error) {
+        logger.error(`Square payment check failed for listing ${listing.id}`, error);
+        throw new HttpsError('unavailable', "We couldn't check your payment just now. Please refresh the page to try again.");
     }
-
-    // The session must have been created for this listing by this user.
-    if (session.metadata?.sale_id !== saleId || session.metadata?.user_id !== uid) {
-        throw new HttpsError('permission-denied', 'This payment does not match the listing');
-    }
-    if (session.payment_status !== 'paid') {
-        return { success: false, message: 'Payment not completed' };
-    }
-
-    if (!await recordListingPayment(session)) {
-        return { success: false, message: "This listing can't be paid for any more, so your payment has been refunded." };
-    }
-    return { success: true };
 });
 
-// Stripe webhook: records listing payments even if the seller closes the browser before
-// returning to the site. Configure in Stripe for `checkout.session.completed`.
-exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'] }, async (req, res) => {
-    const secret = process.env.STRIPE_WEBHOOK_SECRET;
-    if (!secret) {
-        res.status(503).send('Webhook not configured');
-        return;
+// The address Square sends webhooks to, which is part of what it signs. SQUARE_WEBHOOK_URL in
+// functions/.env overrides it if the subscription uses a different address for this function.
+function squareWebhookUrl() {
+    if (process.env.SQUARE_WEBHOOK_URL) return process.env.SQUARE_WEBHOOK_URL;
+    let projectId = process.env.GCLOUD_PROJECT;
+    if (!projectId) {
+        try {
+            projectId = JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId;
+        } catch {
+            projectId = undefined;
+        }
     }
+    return projectId ? `https://${REGION}-${projectId}.cloudfunctions.net/squareWebhook` : null;
+}
 
-    let event;
-    try {
-        event = getStripe().webhooks.constructEvent(req.rawBody, req.headers['stripe-signature'], secret);
-    } catch {
-        res.status(400).send('Invalid signature');
-        return;
-    }
-
-    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
-        await recordListingPayment(event.data.object);
-    }
-    res.json({ received: true });
+// Square webhook: records listing payments even if the seller closes the browser before coming
+// back to the site (always, in the iPhone app). Subscribe it in the Square Developer Console to
+// payment.created and payment.updated. Notifications without a valid signature are refused.
+exports.squareWebhook = onRequest({ secrets: [...SQUARE_SECRETS, 'SQUARE_WEBHOOK_SIGNATURE_KEY'] }, async (req, res) => {
+    const status = await listingPayments.handleWebhookRequest({
+        method: req.method,
+        rawBody: req.rawBody,
+        signature: req.headers['x-square-hmacsha256-signature'],
+        signatureKey: process.env.SQUARE_WEBHOOK_SIGNATURE_KEY,
+        notificationUrl: squareWebhookUrl(),
+    });
+    res.status(status).send(status === 200 ? 'OK' : 'Not processed');
 });
 
 // ---------------------------------------------------------------------------
@@ -569,7 +490,7 @@ async function emailRejection(saleId, listing, reason, refunded, freeCode) {
 
 // Reject a listing, refund its listing fee and tell the seller why (admin only). The Terms promise
 // a refund when a listing is rejected.
-exports.rejectListing = callable(['STRIPE_SECRET_KEY', 'SENDGRID_API_KEY'], async (request) => {
+exports.rejectListing = callable([...SQUARE_SECRETS, 'SENDGRID_API_KEY'], async (request) => {
     const adminUid = requireAdmin(request);
     await rateLimit(adminUid, 'rejectListing', 30);
 
@@ -592,8 +513,14 @@ exports.rejectListing = callable(['STRIPE_SECRET_KEY', 'SENDGRID_API_KEY'], asyn
     const payments = paymentSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const refunds = [];
     for (const payment of refundablePayments(payments)) {
-        const refund = await refundPayment(payment.id, payment.transaction_id, saleId);
-        refunds.push({ paymentId: payment.id, refundId: refund.id, amount: payment.amount });
+        const cents = Math.round((payment.amount || 0) * 100);
+        const refund = await listingPayments.refundPayment(payment.id, payment.transaction_id, cents, saleId);
+        refunds.push({ paymentId: payment.id, refundId: refund?.id ?? null, amount: payment.amount });
+    }
+    // Fees paid through Stripe before the move to Square need a refund by hand.
+    const manualRefunds = legacyStripePayments(payments).map((payment) => payment.id);
+    if (manualRefunds.length) {
+        logger.warn(`Listing ${saleId} rejected: refund Stripe payments ${manualRefunds.join(', ')} by hand`);
     }
     // A listing published with a free listing code gets the code back instead.
     const returnedCodes = (await Promise.all(payments.map((payment) => returnFreeCode(payment, saleId)))).filter(Boolean);
@@ -603,7 +530,7 @@ exports.rejectListing = callable(['STRIPE_SECRET_KEY', 'SENDGRID_API_KEY'], asyn
         rejection_reason: reason,
         ...(refunds.length || returnedCodes.length ? { payment_status: 'refunded' } : {}),
     });
-    await audit('rejectListing', adminUid, { saleId, reason, refunds, returnedCodes });
+    await audit('rejectListing', adminUid, { saleId, reason, refunds, returnedCodes, manualRefunds });
 
     const refunded = refunds.reduce((total, r) => total + (r.amount || 0), 0);
     const emailed = await emailRejection(saleId, listing.data(), reason, refunded, returnedCodes[0]);
@@ -1070,6 +997,9 @@ async function deleteAccountData(userId) {
     const payments = await db.collection('payments').where('user_id', '==', userId).get();
     const batch = db.batch();
     payments.docs.forEach((doc) => batch.update(doc.ref, { user_id: 'deleted-user', user_email: null }));
+    // Their Square checkouts too. Kept, not deleted, so a late payment through one is still refunded.
+    const checkouts = await db.collection('listingCheckouts').where('user_id', '==', userId).get();
+    checkouts.docs.forEach((doc) => batch.update(doc.ref, { user_id: 'deleted-user' }));
 
     // Free listing codes they used or were sent keep their history, but not who it was.
     const codeSnaps = await Promise.all([

@@ -332,7 +332,8 @@ service cloud.firestore {
     }
 
     // ---------- Listing fee payments ----------
-    // Paid records are written by Cloud Functions after Stripe confirms the payment.
+    // Paid records are written by Cloud Functions after Square confirms the payment, and
+    // listingCheckouts (which Square checkout is for which listing) is theirs alone: no client access.
     // Clients may only record a $0 free-period entry for their own free listing.
     match /payments/{paymentId} {
       allow read: if signedIn() && (request.auth.uid == resource.data.get('user_id', '') || isAdmin());

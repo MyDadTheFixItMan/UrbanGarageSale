@@ -19,7 +19,9 @@ export default function Payment() {
     const navigate = useNavigate();
     const urlParams = new URLSearchParams(window.location.search);
     const saleId = urlParams.get('id');
-    const sessionId = urlParams.get('session_id');
+    // Set by the Square checkout's return address (functions checkoutRedirectUrl). It only says to
+    // check the payment: the server asks Square, so nothing here is trusted.
+    const returnedFromCheckout = urlParams.get('paid') === '1';
 
     const [sale, setSale] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -64,16 +66,15 @@ export default function Payment() {
         
         setProcessingPayment(true);
         try {
-            const result = await firebase.functions.invoke('createStripeCheckout', {
+            const result = await firebase.functions.invoke('createListingCheckout', {
                 saleId: saleId,
-                saleTitle: sale?.title || 'Garage Sale Listing',
-                // In the iPhone app Stripe returns to a page that needs no sign-in (AppPaymentDone).
+                // In the iPhone app the checkout returns to a page that needs no sign-in (AppPaymentDone).
                 ...(isNativeApp() ? { app: true } : {}),
             });
 
             if (result?.url) {
-                // In the iPhone app Checkout opens over the app. Once it's closed, Stripe's webhook
-                // has marked the listing paid (or not), so show My Listings with fresh data.
+                // In the iPhone app the checkout opens over the app. Once it's closed, the Square
+                // webhook has marked the listing paid (or not), so show My Listings with fresh data.
                 if (await openCheckout(result.url) === 'closed') {
                     setProcessingPayment(false);
                     await queryClient.invalidateQueries({ queryKey: ['userListings'] });
@@ -133,18 +134,15 @@ export default function Payment() {
                     }
                 }
 
-                // If returning from Stripe checkout with session_id (the server needs both)
-                if (sessionId && saleId) {
+                // Back from the Square checkout: the server checks the payment with Square.
+                if (returnedFromCheckout && saleId) {
                     setProcessingPayment(true);
                     try {
                         // Verify payment
-                        const result = await firebase.functions.invoke('verifyStripePayment', {
-                            sessionId: sessionId,
-                            saleId: saleId,
-                        });
+                        const result = await firebase.functions.invoke('verifyListingPayment', { saleId });
 
-                        // The server checks the session with Stripe, records the payment and
-                        // marks the listing paid; the browser is not trusted to do either.
+                        // The server checks the payment with Square, records it and marks the
+                        // listing paid; the browser is not trusted to do either.
                         if (result?.success) {
                             setPaymentSuccess(true);
                             // Invalidate queries to refresh data in admin dashboard
@@ -170,7 +168,7 @@ export default function Payment() {
             }
         };
         init();
-    }, [sessionId, saleId, queryClient]);
+    }, [returnedFromCheckout, saleId, queryClient]);
 
     if (loading || processingPayment) {
         return (
@@ -254,7 +252,7 @@ export default function Payment() {
         );
     }
 
-    // If no session_id, show payment checkout
+    // Not back from the checkout (or not paid yet): show the payment page
     return (
         <div className="bg-brand-cream min-h-screen flex flex-col overflow-hidden pb-24 md:pb-0">
             {/* Watermark */}
@@ -320,7 +318,7 @@ export default function Payment() {
                                     className="w-full bg-navy hover:bg-navy-dark"
                                 >
                                     {processingPayment && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                                    {processingPayment ? 'Processing...' : `Pay ${formatAud(LISTING_FEE_AUD, { withCode: true })} with Stripe`}
+                                    {processingPayment ? 'Processing...' : `Pay ${formatAud(LISTING_FEE_AUD, { withCode: true })} by card`}
                                 </Button>
                             )}
                             {sale && (

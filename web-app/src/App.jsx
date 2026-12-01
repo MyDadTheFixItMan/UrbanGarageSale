@@ -70,7 +70,7 @@ const AuthenticatedApp = () => {
             <SuburbSales />
           </LayoutWrapper>
         } />
-        {/* Stripe's return page for payments started in the iPhone app. No header: it shows in a
+        {/* The checkout's return page for payments started in the iPhone app. No header: it shows in a
             Safari sheet over the app. */}
         <Route path={PAGE_META.AppPaymentDone.path} element={<AppPaymentDone />} />
         <Route path="*" element={<PageNotFound />} />

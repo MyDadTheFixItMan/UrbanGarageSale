@@ -143,8 +143,9 @@ service cloud.firestore {
     // Fields only the server (Admin SDK) or an admin may set.
     function protectedUserFields() {
       return ['role', 'two_fa_enabled', 'two_fa_enabled_date', 'two_fa_disabled_date',
-              'cardPaymentsEnabled', 'stripeConnectId', 'stripeAccountType', 'stripeConnectSetup',
-              'stripeBusinessName', 'stripeBusinessType', 'stripeCountry', 'stripeEmail', 'linkedAt',
+              // Urban Pay's Square connection status, set by the API (api/_shared/squareAccounts.js).
+              'cardPaymentsEnabled', 'squareMerchantId', 'squareBusinessName', 'squareLocationName',
+              'squareStatus', 'squareConnectedAt',
               // Set by the weekly sales email (functions/index.js sendWeeklySalesEmail).
               'unsubscribe_token', 'last_weekly_email'];
     }
@@ -414,8 +415,8 @@ service cloud.firestore {
 
     // ---------- Urban Pay ----------
     // Sales and stats are written only by the API (Admin SDK) so totals cannot be edited
-    // from the browser: cash via /api/urbanPayment/recordSale, card via recordTapToPaySale
-    // after Stripe confirms the payment.
+    // from the browser: cash via /api/urbanPayment/recordSale, card via recordCardSale
+    // after Square confirms the payment.
     match /sales/{saleId} {
       allow read: if signedIn() && (request.auth.uid == resource.data.sellerId || isAdmin());
       allow write: if isAdmin();
@@ -440,7 +441,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // oauth_states, auditLog, rateLimits, terminalLocations and anything not listed above: no client access
-    // (Admin SDK only).
+    // oauth_states, auditLog, rateLimits, squareConnections (sellers' encrypted Square tokens),
+    // urbanPayAttempts and anything not listed above: no client access (Admin SDK only).
   }
 }

@@ -31,7 +31,7 @@
 - [ ] Add data deletion capabilities
 - [ ] Create complaint handling process
 - [ ] Verify Firebase data residency (Australia)
-- [ ] Review Stripe data handling
+- [ ] Review Square data handling
 
 **Target Completion:** 31 March 2026
 
@@ -65,7 +65,7 @@
 | Component | Location | Verification | Status |
 |-----------|----------|--------------|--------|
 | **Firebase** | Australia (US default) | ❌ PENDING | Check Firebase console |
-| **Stripe** | Multiple regions | ❌ PENDING | Verify in Stripe dashboard |
+| **Square** | Multiple regions | ❌ PENDING | Verify in Square dashboard |
 | **Deno Deploy** | Global CDN | ❌ PENDING | Check Deno project settings |
 | **GitHub** | US-based | ✅ KNOWN | US servers (acceptable) |
 
@@ -77,8 +77,8 @@
    - Confirm region = "australia-southeast1"
    - If US: migrate data to Australian region
 
-2. Check Stripe data residency
-   - Contact Stripe support for data location
+2. Check Square data residency
+   - Contact Square support for data location
    - Ensure compliance with Australian law
 
 3. Review Deno infrastructure
@@ -157,17 +157,17 @@
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| No card data stored | ✅ COMPLIANT | Using Stripe hosted checkout |
+| No card data stored | ✅ COMPLIANT | Using Square-hosted checkout |
 | Secure API communication | ✅ COMPLIANT | TLS 1.2+, Firebase tokens |
-| Webhook signature verification | ✅ COMPLIANT | verifyStripePayment.ts validates |
+| Webhook signature verification | ✅ COMPLIANT | verifyListingPayment.ts validates |
 | No hardcoded secrets | ✅ COMPLIANT | Using environment variables |
 | Transaction logging | ✅ COMPLIANT | Payments logged to Firestore |
 | PCI-DSS audit | ❌ PENDING | External audit Phase 7 |
 
-### 6.2 Stripe Merchant Compliance
+### 6.2 Square Merchant Compliance
 
 **Current Status:**
-- ✅ Using Stripe JavaScript library (PCI-DSS compliant)
+- ✅ Using the Square-hosted checkout page (PCI-DSS compliant)
 - ✅ No server-side card handling
 - ✅ Webhooks validated with signature
 - 🔄 Annual merchant survey (due Mar 31)
@@ -257,7 +257,7 @@
 |---------|------|-----------------|-------------|
 | react | Core | ✅ Maintained | Continuous |
 | firebase | Auth | ✅ Google-backed | Continuous |
-| stripe | Payments | ✅ PCI-compliant | Monthly |
+| Square (REST API, no SDK) | Payments | ✅ PCI-compliant | Monthly |
 | lucide-react | Icons | ✅ MIT license | Quarterly |
 | zod | Validation | ✅ Maintained | Quarterly |
 
@@ -334,7 +334,7 @@ Phase 7 (Scheduled):
 - AS/NZS ISO/IEC/IEEE 29119: Software Testing Standards
 - WCAG 2.1: https://www.w3.org/WAI/WCAG21/quickref/
 - PCI-DSS 4.0: Payment Card Industry Standards
-- Stripe Documentation: https://stripe.com/docs
+- Square Documentation: https://developer.squareup.com/docs
 
 ---
 

@@ -56,8 +56,11 @@ the site takes payments, so both projects must be on **Pro** (audit CMP-1). Ever
 | Variable (Production) | Type |
 |---|---|
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Secret — key of the least-privilege `urban-pay-api` service account (see [Service accounts](#service-accounts)) |
-| `STRIPE_SECRET_KEY` | Secret — live Stripe secret key |
-| `STRIPE_CLIENT_ID` | Stripe Connect OAuth client ID (`ca_…`), needed for "link existing Stripe account" |
+| `SQUARE_ENVIRONMENT` | `production` (Urban Pay card payments; see `docs/TAP_TO_PAY_SETUP.md`) |
+| `SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET` | Square Developer Console → the app (Production) → Credentials / OAuth; the secret is Secret |
+| `SQUARE_TOKEN_ENCRYPTION_KEY` | Secret — 32 random bytes, base64; encrypts sellers' Square tokens. Never change it (sellers would have to reconnect) |
+| `CRON_SECRET` | Secret — Vercel sends it to the daily Square job (`/api/urbanPayment/refreshSquareTokens`) |
+| `URBAN_PAY_APP_FEE_PERCENT`, `URBAN_PAY_APP_FEE_FIXED_CENTS` | Optional platform fee on card sales; leave empty (no fee). If set, update the Terms first |
 | `ALLOWED_ORIGINS` | `https://urbangaragesales.com.au,https://www.urbangaragesales.com.au` |
 | `FRONTEND_URL`, `APP_URL` | `https://urbangaragesales.com.au` |
 | `APP_CHECK_ENFORCE` | `true` once App Check is enforced (see [App Check](#app-check)) |
@@ -167,14 +170,18 @@ first, test a payment, a rejection refund and the iPhone app, then repeat on pro
    Stripe Dashboard, and delete the `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` secrets
    (`npx firebase-tools functions:secrets:destroy STRIPE_WEBHOOK_SECRET --project <project>`, and
    the same for `STRIPE_SECRET_KEY` once nothing else uses it).
-   Urban Pay may still use other Stripe settings; check with whoever is moving it before closing
-   the Stripe account.
+   Urban Pay has moved to Square too: once its Square API is live, also delete any `STRIPE_*`
+   environment variables in the Vercel project, then (owner's decision) close the Stripe account
+   after the last Stripe refunds are done.
 
 Refunds: rejecting a listing starts a Square refund. The payment record says `refund_pending`
 until Square finishes it (`refunded`); if Square can't refund it (`refund_failed`) the admin is
 emailed to refund it by hand in the Square Dashboard.
 
 ### One-time move from 1st gen `us-central1` (October 2026)
+
+Historical: this was done in October 2026, when listing fees still went through Stripe. Kept for
+the record; the Stripe steps no longer apply.
 
 Firebase can't convert a function in place, so the new functions are created alongside the old
 ones and the old ones are deleted last:
@@ -236,18 +243,18 @@ One-time setup in GitHub (Settings → Environments), for `staging` and `product
 
 ## Staging
 
-A separate Firebase project, **`urbangaragesale-staging`** (set up October 2026), with Stripe
-**test** keys, so tests never touch live payments or real users' data. The Vercel **Preview**
+A separate Firebase project, **`urbangaragesale-staging`** (set up October 2026), with the Square
+**Sandbox**, so tests never touch live payments or real users' data. The Vercel **Preview**
 deployments of `urban-garage-sale` are the staging API.
 
 | Part | Staging setup |
 |---|---|
 | Firebase | Blaze; Firestore `australia-southeast2`; Auth like production (email/password, SMS MFA, SMS region allowlist set to AU, 12+ character password policy, enumeration protection); Storage. Same rules and indexes: `npx firebase-tools deploy --only firestore,storage --project urbangaragesale-staging`. |
 | Cloud Functions | `npx firebase-tools deploy --only functions --project urbangaragesale-staging` (from `web-app`). `web-app/functions/.env.urbangaragesale-staging` overrides `.env`. Secrets: the four `SQUARE_*` secrets with the Square **sandbox** values (see [Square listing fees](#square-listing-fees)); `SENDGRID_API_KEY` and `ANTHROPIC_API_KEY` = `not-configured` until needed. |
-| API (Vercel Preview env) | `FIREBASE_PROJECT_ID=urbangaragesale-staging`; `FIREBASE_SERVICE_ACCOUNT_JSON` = key of `urban-pay-api@urbangaragesale-staging` (`datastore.user`, `firebaseauth.admin`); `STRIPE_SECRET_KEY` = test key; `FRONTEND_URL`, `ALLOWED_ORIGINS` = `http://localhost:5173`; `APP_URL` = `https://urbangaragesales.com.au` (sent to Stripe as the business URL, which can't be localhost). |
+| API (Vercel Preview env) | `FIREBASE_PROJECT_ID=urbangaragesale-staging`; `FIREBASE_SERVICE_ACCOUNT_JSON` = key of `urban-pay-api@urbangaragesale-staging` (`datastore.user`, `firebaseauth.admin`); `SQUARE_ENVIRONMENT=sandbox` with the Square **Sandbox** application ID, secret and its own `SQUARE_TOKEN_ENCRYPTION_KEY`; `FRONTEND_URL`, `ALLOWED_ORIGINS` = `http://localhost:5173`. |
 | Vercel Authentication | Stays on for previews. Test builds of the mobile app send a *Protection Bypass for Automation* secret (Project → Settings → Deployment Protection) via `--dart-define=VERCEL_PROTECTION_BYPASS=…`. |
 | Website (local) | `cd web-app && npm run dev:staging`, then open http://localhost:5173. Settings are in `web-app/.env.staging`; put `VERCEL_PROTECTION_BYPASS=…` in `web-app/.env.staging.local` (not committed). The dev server forwards `/api` to `STAGING_API_URL` and adds the bypass, so the secret never reaches the browser. For the SMS step use the test number **0491 570 156**, code **123456** (Auth → Phone numbers for testing). |
-| Mobile app | `--dart-define=FIREBASE_ENV=staging` plus a `pk_test_` key and the preview `API_BASE_URL`; the app refuses to start with staging Firebase and live Stripe or the live API. See `docs/TAP_TO_PAY_SETUP.md`. |
+| Mobile app | `--dart-define=FIREBASE_ENV=staging` plus a Square Sandbox `SQUARE_APPLICATION_ID` (`sandbox-…`) and the preview `API_BASE_URL`; the app refuses to start with staging Firebase and a Production Square ID or the live API. See `docs/TAP_TO_PAY_SETUP.md`. |
 
 Run the checks in `docs/TEST_PLAN.md` against staging before deploying to production.
 
@@ -361,8 +368,8 @@ same credentials from `.env` (`FIREBASE_SERVICE_ACCOUNT_JSON`).
 The Android app bundle needs the real signing key in `android/key.properties` (not in git: `storeFile`,
 `storePassword`, `keyAlias`, `keyPassword`), and refuses to build without it. Test APKs still use the debug keys.
 
-Build with your publishable key (and, for a non-production API, its address):
-`flutter build appbundle --dart-define=STRIPE_PUBLISHABLE_KEY=pk_live_… [--dart-define=API_BASE_URL=https://…/api]`
+Build with the Square Production application ID (and, for a non-production API, its address):
+`flutter build appbundle --dart-define=SQUARE_APPLICATION_ID=<application id> [--dart-define=API_BASE_URL=https://…/api]`
 (Android) or `flutter build ipa --dart-define=…` (iOS). Needs Flutter 3.44 or later. Tap to Pay setup, testing and the iPhone entitlement:
 `docs/TAP_TO_PAY_SETUP.md`.
 

@@ -3,7 +3,7 @@
 // Square charges its own processing fee straight to the seller's Square account (in Australia
 // 1.6% per in-person card payment, Tap to Pay included, for sellers who joined Square on or after
 // 30 May 2024; 1.9% before: squareup.com/au/en/pricing). The platform pays nothing to Square, so
-// unlike the old Stripe set-up there is no processing cost to pass on.
+// there is no processing cost to pass on.
 //
 // Urban Garage Sales can add its own application fee to each card sale (Square's app_fee_money,
 // paid into the platform's Square account). It is off unless set with these settings:

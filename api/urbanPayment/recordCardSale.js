@@ -39,7 +39,7 @@ export default async function handler(req, res) {
     // about payments for someone else's approval.
     const attempt = (await getFirebaseAdmin().firestore().collection(ATTEMPTS).doc(referenceId).get()).data();
     if (!attempt || attempt.sellerId !== uid) {
-      throw new HttpError(403, 'This payment does not belong to your account');
+      throw new HttpError(403, 'This payment does not belong to your account', 'payment_not_yours');
     }
 
     let payment;

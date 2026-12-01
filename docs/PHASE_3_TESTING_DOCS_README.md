@@ -316,7 +316,7 @@ Original (Maintained)   ██████████ 187 tests
 
 ### External Standards
 - [AS/NZS ISO/IEC/IEEE 29119](https://www.iso.org/standard/66236.html) - Software Testing Standard
-- [PCI DSS](https://www.pcisecuritystandards.org/) - Payment Card Security (Stripe integration)
+- [PCI DSS](https://www.pcisecuritystandards.org/) - Payment Card Security (Square integration)
 - [WCAG 2.1](https://www.w3.org/WAI/WCAG21/quickref/) - Web Accessibility (React Testing Library)
 
 ### Tools & Frameworks

@@ -61,7 +61,7 @@ export async function recordVerifiedCardSale({ uid, referenceId, attempt, paymen
     }
     const claimed = current.data()?.paymentId;
     if (!current.exists || current.data().sellerId !== uid) {
-      throw new HttpError(403, 'This payment does not belong to your account');
+      throw new HttpError(403, 'This payment does not belong to your account', 'payment_not_yours');
     }
     if (claimed && claimed !== payment.id) {
       throw new HttpError(409, 'This sale has already been recorded with a different payment');

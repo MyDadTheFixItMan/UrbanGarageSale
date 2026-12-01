@@ -1,10 +1,13 @@
 // Shared request helpers for the Vercel / Express API handlers.
 import { getFirebaseAdmin } from './firebase-admin.js';
 
+// `code` (optional) is a fixed, machine-readable reason sent alongside the message, for clients
+// that act on it (e.g. the app drops a pending card sale on 'payment_not_yours').
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = undefined) {
     super(message);
     this.status = status;
+    if (code) this.code = code;
   }
 }
 
@@ -146,7 +149,7 @@ async function reportServerError(error, context) {
 // Unexpected errors are logged and reported to Error Reporting.
 export async function sendError(res, error, context = 'Request failed') {
   if (error instanceof HttpError) {
-    return res.status(error.status).json({ error: error.message });
+    return res.status(error.status).json({ error: error.message, ...(error.code ? { code: error.code } : {}) });
   }
   console.error(`${context}:`, error);
   await reportServerError(error, context);

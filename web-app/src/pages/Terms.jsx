@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { usePromotions, PROMO_ROTATE_MS } from '@/lib/usePromotions';
 import { BUSINESS_ABN } from '@/lib/business';
-import { CARD_FEES, describeCardFee } from '@/lib/pricing';
 
 export default function Terms() {
     const [promoIndex, setPromoIndex] = useState(0);
@@ -67,7 +66,7 @@ export default function Terms() {
                     <div className="mb-12">
                         <h1 className="text-3xl font-bold text-navy-dark mb-2">Terms and Conditions</h1>
                         <p className="text-slate-600 mb-6">Urban Garage Sales</p>
-                        <p className="text-sm text-slate-500 mb-6">Last updated: November 2026</p>
+                        <p className="text-sm text-slate-500 mb-6">Last updated: 2 December 2026</p>
 
                         <div className="prose prose-sm max-w-none text-slate-700 space-y-4">
                             <p className="italic">Welcome to Urban Garage Sales. By accessing or using this platform, you agree to comply with and be bound by the following Terms and Conditions. Please read them carefully.</p>
@@ -146,8 +145,8 @@ export default function Terms() {
                                 <h3 className="font-bold text-navy-dark mt-6 mb-2">8. Fees and Payments</h3>
                                 <ul className="list-disc list-inside space-y-1">
                                     <li>Publishing a listing costs the fee shown before you pay (currently A$10.00). All prices are in Australian dollars and include GST.</li>
-                                    <li>Listing fees are processed by Stripe. Listings are checked against the Listing Rules (section 5) before going live; if we reject your listing we refund the fee automatically to the card you paid with. Refunds usually appear within 5–10 business days.</li>
-                                    <li>Urban Pay card payments are processed by Stripe and paid to the seller's own Stripe account, less a card fee, including GST, that covers Stripe's processing cost: {describeCardFee(CARD_FEES.tap_to_pay)} per Tap to Pay sale, {describeCardFee(CARD_FEES.terminal)} per card reader sale, or {describeCardFee(CARD_FEES.online)} when card details are entered in the app. Stripe's terms also apply to those payments. Cash sales have no fee.</li>
+                                    <li>Listing fees are paid by card through Square. Listings are checked against the Listing Rules (section 5) before going live; if we reject your listing we refund the fee to the card you paid with. Refunds usually appear within 5–10 business days.</li>
+                                    <li>Urban Pay card payments go straight to the seller's own Square account. Square charges the seller its own processing fee for each card payment (Square's fees, currently from 1.6%), and Square's terms apply to those payments. Urban Garage Sales charges no fee on Urban Pay sales. Cash sales have no fee.</li>
                                     <li>Nothing in this section limits any refund or remedy you are entitled to under the Australian Consumer Law.</li>
                                     {BUSINESS_ABN && <li>Urban Garage Sales ABN: {BUSINESS_ABN}.</li>}
                                 </ul>

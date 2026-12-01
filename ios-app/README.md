@@ -7,7 +7,7 @@ website switches on when it's running inside the app:
 | Feature | How |
 |---|---|
 | Share a sale (link or flyer image) | The iPhone share sheet (`@capacitor/share` for links; the flyer image uses the web view's own share sheet, which iPhones support from iOS 15) |
-| Paying for a listing | Stripe Checkout opens in a Safari sheet over the app (`@capacitor/browser`), so 3-D Secure, bank pages and Apple Pay work. Closing it takes the seller to My Listings |
+| Paying for a listing | The Square checkout opens in a Safari sheet over the app (`@capacitor/browser`), so 3-D Secure, bank pages and Apple Pay work. Closing it takes the seller to My Listings |
 | "Sales near me" | The app's own location permission (`@capacitor/geolocation`), so iPhones don't ask twice |
 | Directions | Opens Apple Maps (one sale), or Apple/Google Maps for a route with several stops |
 | Sign in with Google | Native Google sign-in (`@capacitor-firebase/authentication`). Google blocks its sign-in page inside apps, so the website's popup can't be used |
@@ -37,7 +37,7 @@ The app opens the live site (`server.url`) instead of carrying a copy of the web
   Check and the Google Maps key are all locked to `www.urbangaragesales.com.au`. A copy inside the
   app would run from `capacitor://localhost` and all three would fail.
 - **The website isn't only static files.** `/api`, the sale pages Google indexes (`/sale/...`,
-  `/garage-sales/...`) and the Stripe return pages are served by Vercel.
+  `/garage-sales/...`) and the checkout return pages are served by Vercel.
 - **Website updates reach the app straight away**, without a new App Store review each time.
 
 The cost: the app needs an internet connection (it shows a "You're offline" page without one), and
@@ -45,8 +45,8 @@ Apple looks harder at apps that load a website (guideline 4.2), which is why the
 above matter.
 
 Only pages on `www.urbangaragesales.com.au` and `urbangaragesales.com.au` open inside the app.
-Every other link (Facebook, WhatsApp, maps, email) opens in its own app or in Safari, and Stripe
-Checkout opens in a Safari sheet.
+Every other link (Facebook, WhatsApp, maps, email) opens in its own app or in Safari, and the Square
+checkout opens in a Safari sheet.
 
 Security: the native features only answer the website's own pages.
 [App/AppBridgeViewController.swift](ios/App/App/AppBridgeViewController.swift) (the app's only
@@ -226,7 +226,7 @@ Then in Xcode:
 
 ## Paid listings on iPhone
 
-Undecided. Selling listing fees through Stripe inside an iPhone app can break Apple's rule that
+Undecided. Selling listing fees through Square (or any card processor) inside an iPhone app can break Apple's rule that
 digital purchases go through Apple's in-app purchase (guideline 3.1.1). Today the app works like
 the website: the Square checkout opens in a Safari sheet over the app. The seller isn't signed in
 inside that sheet (it has Safari's cookies, not the app's), so for app payments Square returns to

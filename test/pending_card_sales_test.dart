@@ -40,6 +40,10 @@ void main() {
     for (final status in [401, 403, 408, 429, 500, 503]) {
       expect(ApiException(status, 'x').isFinal, isFalse, reason: '$status');
     }
+    // A payment that belongs to another account can never be recorded by this one.
+    expect(ApiException(403, 'This payment does not belong to your account', 'payment_not_yours').isFinal, isTrue);
+    expect(ApiException(403, 'Connect Square first', 'something_else').isFinal, isFalse);
+    expect(ApiException(401, 'x', 'payment_not_yours').isFinal, isFalse);
     expect(ApiException(409, 'Amount does not match').toString(), 'Exception: Amount does not match');
   });
 }

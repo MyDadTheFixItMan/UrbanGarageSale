@@ -21,7 +21,7 @@ The owner's launch brief:
 
 How the business works:
 - Buyers browse free: a map and list of current sales near them, suburb pages (/garage-sales/<state>/<suburb>), favourites, and "send address to maps" directions. Signing in shows street addresses.
-- Sellers make a free account, then pay a A$10 listing fee per sale (free listing periods and free listing codes exist, e.g. for a "list free at launch" offer). Every listing is checked before it goes live. Sellers can print posters and sale tags with a QR code to their listing, share a flyer to Instagram, take tap-and-go card payments (Stripe) and keep a record of cash and card sales.
+- Sellers make a free account, then pay a A$10 listing fee per sale (free listing periods and free listing codes exist, e.g. for a "list free at launch" offer). Every listing is checked before it goes live. Sellers can print posters and sale tags with a QR code to their listing, share a flyer to Instagram, take tap-and-go card payments (Square) and keep a record of cash and card sales.
 - The marketplace has two sides. Buyers and sellers are different people with different reasons to come. Sellers bring the sales, sales bring the buyers.
 - The site is not launched yet. Figures may be zero or tiny; say so plainly and plan for launch instead of pretending there is a trend.
 

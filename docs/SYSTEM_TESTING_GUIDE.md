@@ -36,7 +36,7 @@ Phase 4 will implement system-level testing covering complete user workflows fro
 **Scope:**
 - Frontend ↔ Backend API communication
 - Database transaction consistency
-- Third-party API integration (Stripe, HandyAPI)
+- Third-party API integration (Square, HandyAPI)
 - Authentication across components
 
 **Tools:** Cypress + API mocking, Postman
@@ -80,7 +80,7 @@ Scenario: New user creates listing and pays for premium
   Then listing should appear in my listings
   And I should be able to upgrade to Premium
   When I click "Upgrade to Premium"
-  And I complete Stripe payment with test card
+  And I complete Square payment with test card
   Then payment should be confirmed
   And premium features should be enabled
 ```
@@ -89,7 +89,7 @@ Scenario: New user creates listing and pays for premium
 - All steps complete without error
 - Data persisted in Firestore
 - UI updates reflect new state
-- Stripe webhook received and processed
+- Square webhook received and processed
 - Email confirmation sent
 
 ---
@@ -162,7 +162,7 @@ Scenario: Admin reviews and approves user-generated content
    - Data validation (address, date/time)
 
 3. **Payment Path** (critical)
-   - Stripe checkout initiation
+   - Square checkout initiation
    - Payment processing
    - Webhook verification
    - Receipt/confirmation email
@@ -336,12 +336,12 @@ describe('Listing Creation Workflow', () => {
 // cypress/e2e/payment.cy.js
 describe('Payment Workflow', () => {
   
-  it('should process stripe payment', () => {
+  it('should process square payment', () => {
     cy.login('test@example.com', 'TestPass123');
     cy.visit('/listing/123');
     cy.contains('Upgrade to Premium').click();
     
-    // Stripe iframe
+    // Square checkout page
     cy.get('iframe[title="Secure payment input frame"]').then($iframe => {
       const $body = $iframe.contents().find('body');
       cy.wrap($body).find('input[name="cardnumber"]').type('4242424242424242');
@@ -407,7 +407,7 @@ pm.test("Listing saved to Firestore", function () {
 | **Page Load Time** | < 2 sec | < 3 sec | > 3 sec |
 | **API Response** | < 500 ms | < 1 sec | > 1 sec |
 | **Image Load** | < 1 sec | < 2 sec | > 2 sec |
-| **Stripe Checkout** | < 3 sec | < 5 sec | > 5 sec |
+| **Square Checkout** | < 3 sec | < 5 sec | > 5 sec |
 | **Search Results** | < 1 sec | < 2 sec | > 2 sec |
 
 ### 6.2 Load Testing
@@ -460,7 +460,7 @@ artillery run artillery.yml --output results.json
 
 | Limitation | Reason | Workaround |
 |-----------|--------|-----------|
-| No real Stripe charges | Safety/compliance | Use Stripe test environment |
+| No real Square charges | Safety/compliance | Use Square test environment |
 | Firebase depends on live project | Integration requirement | Use Firebase emulator where possible |
 | Manual SMS verification | Third-party service | Skip SMS tests, test code entry only |
 

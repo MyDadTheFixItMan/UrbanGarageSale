@@ -3,7 +3,7 @@
 ## Project Overview
 UrbanGarageSale is a **dual-stack application** combining:
 - **Flutter Mobile/Desktop App** (`lib/`, `pubspec.yaml`) - Garage sale finder application
-- **React Web App** (`web-app/`) - Web version with Stripe integration  
+- **React Web App** (`web-app/`) - Web version; listing fees are paid through Square  
 - **Backend APIs** (`API/`) - Deno-based serverless functions using Firebase Admin SDK (authentication layer)
 
 This is NOT a traditional single-framework project. The Flutter app and web app are separate UIs accessing shared backend services.
@@ -28,12 +28,12 @@ This is NOT a traditional single-framework project. The Flutter app and web app 
 - **Key files**: `web-app/src/Layout.jsx` handles header/nav, `web-app/src/App.jsx` is the Router container
 
 ### Backend APIs (Deno/TypeScript)
-- **Files**: `API/handyApi.ts`, `createStripeCheckout.ts`, `verifyStripePayment.ts`
+- **Files**: `API/handyApi.ts`. Listing-fee payments are Cloud Functions in `web-app/functions/` (`createListingCheckout`, `verifyListingPayment`, `squareWebhook`)
 - **Pattern**: Each file is an edge function served via `Deno.serve()`
 - **Authentication**: All endpoints validate user via Firebase ID token from Authorization header
 - **Firestore**: Payments and sales data stored in Firestore collections
-- **External integrations**: HandyAPI (suburb search/validation), Stripe payment processing
-- **Environment**: Uses `Deno.env.get()` for API keys (Stripe) and Firebase project ID
+- **External integrations**: HandyAPI (suburb search/validation), Square payment processing
+- **Environment**: Uses `Deno.env.get()` for API keys and Firebase project ID
 
 ### Mobile/Desktop App (Flutter)
 - **State**: Currently uses setState pattern (see `lib/main.dart`)
@@ -79,22 +79,21 @@ flutter build apk  # Android release
 
 ### Form Handling (Web)
 - Use React Hook Form with Zod for validation
-- Example: Payment form integrates Stripe via `@stripe/react-stripe-js`
+- Payments go through a Square-hosted checkout page (no card form in the app)
 - HandyAPI suburb search used in address fields
 
 ### External Services
 - **HandyAPI**: Suburb autocomplete & validation (see `web-app/src/api/handyApiService.js`)
-- **Stripe**: Payment processing with webhook verification (`API/verifyStripePayment.ts`)
+- **Square**: Payment processing with a signed webhook (`web-app/functions/lib/listingPayments.js`)
 - **Firebase**: Authentication and user management for both web & mobile
 
 ## Key Environment Variables
 Web app expects these in `web-app/.env.local`:
-- Stripe public key configuration
 - Firebase credentials and endpoints
 
 API functions expect:
 - `HandyAPI`: API key for suburb lookup
-- Stripe webhook secrets & API keys
+- Square secrets live in Google Secret Manager and Vercel, never in files
 
 ## Conventions & Notes
 - **Tailwind CSS**: Use HSL variables from theme config (--primary, --accent, etc.)

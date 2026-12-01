@@ -1,5 +1,7 @@
 # Audit remediation status
 
+> **History.** This is the record of the 2026 audit fixes. Stripe, mentioned below, was replaced by Square for listing fees and Urban Pay in December 2026 (see `DEPLOYMENT.md` and `TAP_TO_PAY_SETUP.md`); the Stripe entries describe what was done at the time.
+
 Response to the *Urban Garage Sale — Full Application Audit* (8 Oct 2026, commit f6c496f).
 "Done" means changed in code or configuration in this repository. "Owner" means it needs an
 account owner's action in a console or a decision; the steps are in `docs/DEPLOYMENT.md`.

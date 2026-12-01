@@ -180,7 +180,7 @@ All files                     |   75.2  |   68.4   |   71.9  |   75.2  |
 
 ### Component Tests (Render & User Interaction)
 - CreateListing form
-- Payment form (mocked Stripe)
+- Payment page (mocked Square checkout)
 - SavedListings component
 - Admin dashboard
 

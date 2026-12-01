@@ -41,7 +41,7 @@ These checks run automatically on every PR via GitHub Actions:
 - [ ] Tests **cover happy path**: Feature works as designed
 - [ ] Tests **cover error cases**: Validation, network errors, edge cases
 - [ ] Tests **are isolated**: No test dependencies, no shared state
-- [ ] Tests **mock external APIs**: Firebase, Stripe, HandyAPI
+- [ ] Tests **mock external APIs**: Firebase, Square, HandyAPI
 - [ ] **No skipped tests** unless documented with reason
 - [ ] **No console errors** in test output
 
@@ -205,7 +205,7 @@ export function calculateDistance(lat1, lon1, lat2, lon2) {
 - [ ] **CORS configured**: Only trusted domains
 - [ ] **Sensitive data not logged**: No passwords, tokens, payment info in logs
 - [ ] **Firebase rules verified**: Test.mode rule not in production
-- [ ] **Stripe PCI compliance**: No raw card data in code
+- [ ] **Square PCI compliance**: No raw card data in code
 
 ---
 

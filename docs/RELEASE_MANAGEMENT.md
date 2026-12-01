@@ -84,7 +84,7 @@ npm run build               # Build succeeds
 
 - [ ] Firestore configured and tested
 - [ ] Firebase credentials validated
-- [ ] Stripe production keys configured
+- [ ] Square production keys configured
 - [ ] Environment variables documented
 - [ ] Backup procedures documented
 - [ ] Monitoring/alerting configured
@@ -106,7 +106,7 @@ npm run build               # Build succeeds
 
 UrbanGarageSale v1.0.0 is the first production release, featuring:
 - Complete garage sale marketplace functionality
-- Stripe payment integration
+- Square payment integration
 - Admin dashboard
 - Search and filtering
 - Favorite listings
@@ -118,7 +118,7 @@ UrbanGarageSale v1.0.0 is the first production release, featuring:
 - ✨ User registration and authentication
 - ✨ Create and manage garage sale listings
 - ✨ Browse and search listings by suburb/distance
-- ✨ Premium listing upgrade with Stripe payment
+- ✨ Premium listing upgrade with Square payment
 - ✨ Save favorite listings
 - ✨ Admin dashboard with moderation features
 - ✨ Email notifications
@@ -180,7 +180,7 @@ None - first release.
 - npm: 9.x or higher
 - Browser: Modern browser with ES2020 support
 - Database: Firestore (Cloud)
-- Payment: Stripe account required
+- Payment: Square account required
 
 ## Installation
 
@@ -455,7 +455,7 @@ WHAT'S NEW:
 ✨ User authentication and profiles
 ✨ Create and manage garage sales
 ✨ Browse and search listings
-✨ Secure Stripe payments
+✨ Secure Square payments
 ✨ Admin moderation tools
 
 FEATURES:

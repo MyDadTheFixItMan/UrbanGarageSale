@@ -384,7 +384,10 @@ test('a seller cannot record someone else\'s approved payment, or reuse one for 
     'GET /v2/payments/PAYMENT123456789': () => ({ payment: squarePayment(referenceId) }),
     'GET /v2/payments/PAYMENT999999999': () => ({ payment: squarePayment(referenceId, { id: 'PAYMENT999999999' }) }),
   });
-  assert.equal((await call(recordCardSale, { uid: 'bob', body: { paymentId: 'PAYMENT123456789', referenceId } })).statusCode, 403);
+  const notYours = await call(recordCardSale, { uid: 'bob', body: { paymentId: 'PAYMENT123456789', referenceId } });
+  assert.equal(notYours.statusCode, 403);
+  // The app drops a pending sale on this code instead of retrying it forever.
+  assert.equal(notYours.body.code, 'payment_not_yours');
   assert.equal((await call(recordCardSale, { uid: 'alice', body: { paymentId: 'PAYMENT123456789', referenceId } })).statusCode, 200);
   assert.equal((await call(recordCardSale, { uid: 'alice', body: { paymentId: 'PAYMENT999999999', referenceId } })).statusCode, 409);
   assert.equal((await call(recordCardSale, { uid: 'alice', body: { paymentId: '../../v2/refunds', referenceId } })).statusCode, 400);

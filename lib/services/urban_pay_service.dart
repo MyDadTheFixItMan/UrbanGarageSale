@@ -11,11 +11,16 @@ import '../config/api_config.dart' as config;
 class ApiException implements Exception {
   final int statusCode;
   final String message;
-  ApiException(this.statusCode, this.message);
 
-  /// The server checked the request and refused it for good (bad input, no such payment, or it
-  /// doesn't match). Sign-in or Square connection problems (401/403) can clear up, so aren't final.
-  bool get isFinal => statusCode == 400 || statusCode == 404 || statusCode == 409;
+  /// The API's machine-readable reason, if it sent one (e.g. 'payment_not_yours').
+  final String? code;
+  ApiException(this.statusCode, this.message, [this.code]);
+
+  /// The server checked the request and refused it for good (bad input, no such payment, it
+  /// doesn't match, or the payment belongs to another account). Other sign-in or Square
+  /// connection problems (401/403) can clear up, so aren't final.
+  bool get isFinal =>
+      statusCode == 400 || statusCode == 404 || statusCode == 409 || (statusCode == 403 && code == 'payment_not_yours');
 
   @override
   String toString() => 'Exception: $message';
@@ -49,6 +54,14 @@ class UrbanPayService {
       if (data is Map && data['error'] != null) return data['error'].toString();
     } catch (_) {}
     return 'Request failed (${response.statusCode})';
+  }
+
+  String? _codeFrom(http.Response response) {
+    try {
+      final data = jsonDecode(response.body);
+      if (data is Map && data['code'] is String) return data['code'] as String;
+    } catch (_) {}
+    return null;
   }
 
   /// Record a cash sale.
@@ -85,7 +98,7 @@ class UrbanPayService {
     if (response.statusCode == 200) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    throw ApiException(response.statusCode, _errorFrom(response));
+    throw ApiException(response.statusCode, _errorFrom(response), _codeFrom(response));
   }
 
   /// A 24-hour, payments-only Square token and location for Square's Mobile Payments SDK, for

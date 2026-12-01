@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { firebase } from '@/api/firebaseClient';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { createPageUrl } from '../utils';
 import { formatAud } from '@/lib/format';
 import { LISTING_FEE_AUD } from '@/lib/pricing';
@@ -12,9 +12,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { PROMO_ROTATE_MS } from '@/lib/usePromotions';
+import { isNativeApp, openCheckout, paidListingsHidden } from '@/lib/nativeApp';
 
 export default function Payment() {
     const queryClient = useQueryClient();
+    const navigate = useNavigate();
     const urlParams = new URLSearchParams(window.location.search);
     const saleId = urlParams.get('id');
     const sessionId = urlParams.get('session_id');
@@ -28,6 +30,8 @@ export default function Payment() {
     const [freeCode, setFreeCode] = useState('');
     const [usingCode, setUsingCode] = useState(false);
     const [usedCode, setUsedCode] = useState(false);
+    // The owner's switch for the iPhone app (lib/nativeApp.js): no buying there, codes still work.
+    const payHidden = paidListingsHidden();
 
     const { data: allPromotions = [] } = useQuery({
         queryKey: ['allPromotions'],
@@ -52,6 +56,7 @@ export default function Payment() {
     }, [allPromotions.length]);
 
     const handleCheckout = async () => {
+        if (payHidden) return;
         if (!saleId) {
             toast.error('Sale ID is missing');
             return;
@@ -62,10 +67,19 @@ export default function Payment() {
             const result = await firebase.functions.invoke('createStripeCheckout', {
                 saleId: saleId,
                 saleTitle: sale?.title || 'Garage Sale Listing',
+                // In the iPhone app Stripe returns to a page that needs no sign-in (AppPaymentDone).
+                ...(isNativeApp() ? { app: true } : {}),
             });
 
             if (result?.url) {
-                window.location.href = result.url;
+                // In the iPhone app Checkout opens over the app. Once it's closed, Stripe's webhook
+                // has marked the listing paid (or not), so show My Listings with fresh data.
+                if (await openCheckout(result.url) === 'closed') {
+                    setProcessingPayment(false);
+                    await queryClient.invalidateQueries({ queryKey: ['userListings'] });
+                    toast.success('Your listing shows as paid in My Listings once the payment goes through.');
+                    navigate(createPageUrl('Profile'));
+                }
             } else {
                 throw new Error('No checkout URL returned from server');
             }
@@ -276,26 +290,30 @@ export default function Payment() {
             <div className="flex-1 flex items-center justify-center p-4 pt-32 md:pt-4 relative z-10">
                 <Card className="max-w-2xl w-full">
                     <CardHeader className="text-center">
-                        <CardTitle>Listing Fee Payment</CardTitle>
+                        <CardTitle>{payHidden ? 'Publish Listing' : 'Listing Fee Payment'}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
                         <Alert variant={sale ? 'default' : 'destructive'}>
                             <AlertCircle className="w-4 h-4" />
                             <AlertDescription>
-                                {sale
-                                    ? 'Complete payment for your listing to get it approved.'
-                                    : "We couldn't find this listing. Go back to My Listings and press Pay on the listing."}
+                                {!sale
+                                    ? `We couldn't find this listing. Go back to My Listings and press ${payHidden ? 'Use a code' : 'Pay'} on the listing.`
+                                    : payHidden
+                                        ? 'Use a free listing code to publish this listing.'
+                                        : 'Complete payment for your listing to get it approved.'}
                             </AlertDescription>
                         </Alert>
 
-                        <div className="bg-slate-100 rounded-lg p-4 text-center">
-                            <p className="text-sm text-slate-600 mb-2">Listing Fee</p>
-                            <p className="text-3xl font-bold text-navy">{formatAud(LISTING_FEE_AUD, { withCode: true })}</p>
-                            <p className="text-xs text-slate-500 mt-2">One-time fee to list your garage sale, including GST</p>
-                        </div>
+                        {!payHidden && (
+                            <div className="bg-slate-100 rounded-lg p-4 text-center">
+                                <p className="text-sm text-slate-600 mb-2">Listing Fee</p>
+                                <p className="text-3xl font-bold text-navy">{formatAud(LISTING_FEE_AUD, { withCode: true })}</p>
+                                <p className="text-xs text-slate-500 mt-2">One-time fee to list your garage sale, including GST</p>
+                            </div>
+                        )}
 
                         <div className="flex flex-col gap-3">
-                            {sale && (
+                            {sale && !payHidden && (
                                 <Button
                                     onClick={handleCheckout}
                                     disabled={processingPayment}

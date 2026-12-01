@@ -54,6 +54,8 @@ export const PAGE_META = Object.freeze({
     AdminDashboard: { path: '/AdminDashboard', title: 'Admin', index: false },
     UrbanPay: { path: '/UrbanPay', title: 'Urban Pay', index: false },
     ListingDetails: { path: '/ListingDetails', title: 'Garage Sale', index: false },
+    // Stripe's return page for payments started in the iPhone app (pages/AppPaymentDone.jsx).
+    AppPaymentDone: { path: '/app-payment-done', title: 'Payment', index: false },
 });
 
 // "About Us | Urban Garage Sales". The home page leads with the site's name.

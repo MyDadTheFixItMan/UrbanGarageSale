@@ -14,7 +14,7 @@ const { getStorage } = require('firebase-admin/storage');
 const sgMail = require('@sendgrid/mail');
 const {
     isDocId, recentlySignedIn, isRole, emailText, approvalEmailHtml, rejectionEmailHtml, editRefusedEmailHtml, contactResponseEmailHtml, listingPhotoPaths, unusedPhotoPaths, melbourneDate, completedPhotoCutoff, COMPLETED_PHOTO_DAYS, UNPAID_STATUSES, DRAFT_LIFETIME_MS,
-    isUnpaidListing, isExpiredDraft, refundablePayments, storagePathFromUrl, SUPPORT_EMAIL,
+    isUnpaidListing, isExpiredDraft, refundablePayments, storagePathFromUrl, SUPPORT_EMAIL, checkoutReturnUrls,
 } = require('./lib/helpers');
 const listingReview = require('./lib/listingReview');
 const { publicListing, listingAddress } = require('./lib/publicListing');
@@ -216,6 +216,11 @@ async function recordListingPayment(session) {
 exports.createStripeCheckout = callable(['STRIPE_SECRET_KEY'], async (request) => {
     const { uid } = requireAuth(request);
     await rateLimit(uid, 'createStripeCheckout', 10);
+    // True when Checkout was started from the iPhone app (web-app/src/lib/nativeApp.js).
+    const fromApp = request.data?.app;
+    if (fromApp !== undefined && typeof fromApp !== 'boolean') {
+        throw new HttpsError('invalid-argument', 'app must be true or false');
+    }
     const listing = await getOwnedListing(request.data?.saleId, uid);
     const listingData = listing.data();
 
@@ -248,8 +253,7 @@ exports.createStripeCheckout = callable(['STRIPE_SECRET_KEY'], async (request) =
             ],
             customer_email: user.email,
             client_reference_id: listing.id,
-            success_url: `${APP_URL}/Payment?id=${listing.id}&session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: `${APP_URL}/CreateListing?edit=${listing.id}`,
+            ...checkoutReturnUrls(APP_URL, listing.id, fromApp === true),
             metadata: { sale_id: listing.id, user_id: uid },
             payment_intent_data: {
                 metadata: { sale_id: listing.id, user_id: uid },

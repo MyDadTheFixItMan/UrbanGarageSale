@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { firebase } from '@/api/firebaseClient';
 import { profileFromOAuthUser } from './loginForms';
+import { SHOW_APPLE_SIGN_IN_IN_APP, isIosApp } from '@/lib/nativeApp';
 
 const SIGN_IN = {
     google: () => firebase.auth.signInWithGoogle(),
@@ -37,18 +38,42 @@ const ICONS = {
     ),
     apple: (
         <svg className="w-full h-full" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M17.05 13.5c-.91 0-1.82-.44-2.49-1.32-.67-.88-.67-2.04 0-2.92.67-.88 1.58-1.32 2.49-1.32s1.82.44 2.49 1.31c.67.88.67 2.04 0 2.93-.67.88-1.58 1.32-2.49 1.32zm-10.1 0c-.91 0-1.82-.44-2.49-1.32-.67-.88-.67-2.04 0-2.92.67-.88 1.58-1.32 2.49-1.32s1.82.44 2.49 1.31c.67.88.67 2.04 0 2.93-.67.88-1.58 1.32-2.49 1.32zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" />
+            <path d="M16.37 12.62c-.03-2.73 2.23-4.05 2.33-4.11-1.27-1.86-3.25-2.11-3.95-2.14-1.68-.17-3.28.99-4.13.99-.85 0-2.17-.97-3.56-.94-1.83.03-3.52 1.07-4.46 2.7-1.9 3.3-.49 8.19 1.37 10.86.91 1.31 1.99 2.78 3.41 2.73 1.37-.05 1.89-.88 3.54-.88 1.65 0 2.12.88 3.57.86 1.47-.03 2.4-1.34 3.3-2.65 1.04-1.52 1.47-2.99 1.49-3.07-.03-.01-2.87-1.1-2.91-4.35zM13.66 4.6c.75-.91 1.26-2.18 1.12-3.44-1.08.04-2.39.72-3.17 1.63-.7.8-1.31 2.09-1.15 3.33 1.21.09 2.45-.62 3.2-1.52z" />
         </svg>
     ),
 };
 
-const LABELS = { google: 'Google', facebook: 'Facebook', apple: 'Apple' };
+const LABELS = { google: 'Google', facebook: 'Facebook', apple: 'Continue with Apple' };
+// Apple's rules: a black button with the Apple logo and white words.
+const APPLE_STYLE = ' bg-black text-white border-black hover:bg-slate-800';
 // The providers turned on in Firebase (Authentication > Sign-in method). Facebook and Apple are
 // off until their developer accounts are set up; add them back here once they're turned on.
 export const ENABLED_PROVIDERS = ['google'];
 
+// The buttons to show. The iPhone app adds Apple first (App Store rules ask for it next to Google)
+// once SHOW_APPLE_SIGN_IN_IN_APP is turned on; the website never shows it unless it's in
+// ENABLED_PROVIDERS.
+/** @param {{ iosApp?: boolean, appleInApp?: boolean }} [where] for tests */
+export function visibleProviders({ iosApp = isIosApp(), appleInApp = SHOW_APPLE_SIGN_IN_IN_APP } = {}) {
+    if (!iosApp || !appleInApp || ENABLED_PROVIDERS.includes('apple')) return ENABLED_PROVIDERS;
+    return ['apple', ...ENABLED_PROVIDERS];
+}
+
 // Google / Facebook / Apple buttons. `compact` is the smaller style used under the sign-up form.
 export default function OAuthButtons({ onSelect, disabled, label, compact = false }) {
+    // The pages disable the buttons while a sign-in runs, but only from their next render. This
+    // stops a quick double tap starting two sign-ins (in the app, two native sign-in sheets).
+    const running = useRef(false);
+    const select = async (provider) => {
+        if (running.current) return;
+        running.current = true;
+        try {
+            await onSelect(provider);
+        } finally {
+            running.current = false;
+        }
+    };
+
     return (
         <>
             <div className={`${compact ? 'my-4' : 'my-6'} flex items-center`}>
@@ -57,13 +82,13 @@ export default function OAuthButtons({ onSelect, disabled, label, compact = fals
                 <div className="flex-1 border-t border-slate-300"></div>
             </div>
             <div className={compact ? 'space-y-2' : 'space-y-3'}>
-                {ENABLED_PROVIDERS.map((provider) => (
+                {visibleProviders().map((provider) => (
                     <button
                         key={provider}
                         type="button"
-                        onClick={() => onSelect(provider)}
+                        onClick={() => select(provider)}
                         disabled={disabled}
-                        className={`w-full flex items-center justify-center gap-2 px-4 py-2 border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed${compact ? ' text-sm' : ''}`}
+                        className={`w-full flex items-center justify-center gap-2 px-4 py-2 border rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed${provider === 'apple' ? APPLE_STYLE : ' border-slate-300 hover:bg-slate-50'}${compact ? ' text-sm' : ''}`}
                     >
                         <span className={compact ? 'w-4 h-4' : 'w-5 h-5'}>{ICONS[provider]}</span>
                         {LABELS[provider]}

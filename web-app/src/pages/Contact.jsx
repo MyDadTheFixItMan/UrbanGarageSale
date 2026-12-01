@@ -11,6 +11,9 @@ import {
     DialogDescription,
 } from "@/components/ui/dialog";
 
+// Shown to everyone, signed in or not (App Store rules ask for published contact details).
+const SUPPORT_EMAIL = 'admin@urbangaragesales.com.au';
+
 export default function Contact() {
     const [promoIndex, setPromoIndex] = useState(0);
     const [formData, setFormData] = useState({
@@ -113,7 +116,11 @@ export default function Contact() {
             <section className="max-w-2xl mx-auto px-4 sm:px-6 pt-24 pb-12 relative z-10">
                 <div className="bg-white rounded-lg shadow-md p-8">
                     <h1 className="text-4xl font-bold text-navy-dark mb-2">Contact Us</h1>
-                    <p className="text-slate-600 mb-8">We'd love to hear from you! Send us a message and we'll reply to the email address on your account.</p>
+                    <p className="text-slate-600 mb-4">We'd love to hear from you! Send us a message and we'll reply to the email address on your account.</p>
+                    <p className="text-slate-600 mb-8">
+                        Or email us at{' '}
+                        <a href={`mailto:${SUPPORT_EMAIL}`} className="text-navy font-medium underline break-all">{SUPPORT_EMAIL}</a>
+                    </p>
 
                     <form onSubmit={handleSubmit} className="space-y-6">
                         {/* Name Field */}

@@ -5,12 +5,16 @@ jest.mock('firebase/auth', () => {
   const PhoneAuthProvider = jest.fn().mockImplementation(() => ({ verifyPhoneNumber: PhoneAuthProvider.verifyPhoneNumber }));
   PhoneAuthProvider.verifyPhoneNumber = jest.fn();
   PhoneAuthProvider.credential = jest.fn((id, code) => ({ id, code }));
-  const provider = () => jest.fn().mockImplementation(() => ({ addScope: jest.fn() }));
+  const provider = () => jest.fn().mockImplementation(() => ({ addScope: jest.fn(), credential: jest.fn((options) => ({ oauth: options })) }));
+  const GoogleAuthProvider = provider();
+  GoogleAuthProvider.credential = jest.fn((idToken, accessToken) => ({ google: { idToken, accessToken } }));
   return {
     signInWithEmailAndPassword: jest.fn(),
     createUserWithEmailAndPassword: jest.fn(),
     sendEmailVerification: jest.fn(async () => {}),
     signInWithPopup: jest.fn(),
+    signInWithCredential: jest.fn(),
+    updateProfile: jest.fn(async () => {}),
     signOut: jest.fn(),
     onAuthStateChanged: jest.fn(),
     sendPasswordResetEmail: jest.fn(),
@@ -19,7 +23,7 @@ jest.mock('firebase/auth', () => {
     updatePassword: jest.fn(),
     reauthenticateWithCredential: jest.fn(),
     EmailAuthProvider: { credential: jest.fn() },
-    GoogleAuthProvider: provider(),
+    GoogleAuthProvider,
     FacebookAuthProvider: provider(),
     OAuthProvider: provider(),
     RecaptchaVerifier: jest.fn().mockImplementation(() => ({ clear: jest.fn(), render: jest.fn().mockResolvedValue(0) })),
@@ -32,10 +36,12 @@ jest.mock('firebase/auth', () => {
 jest.mock('firebase/firestore', () => ({ doc: jest.fn(), getDoc: jest.fn(), setDoc: jest.fn() }));
 jest.mock('@/api/firebase/app', () => ({ auth: { currentUser: null, authStateReady: async () => {} }, authRecaptchaReady: Promise.resolve(), db: {}, isDevelopment: true }));
 jest.mock('@/lib/api-base', () => ({ API_BASE_URL: 'https://api.test', apiFetch: jest.fn() }));
+jest.mock('@/lib/nativeApp', () => ({ isNativeApp: jest.fn(() => false), nativeOAuthSignIn: jest.fn() }));
 
 import * as sdk from 'firebase/auth';
 import { auth } from '@/api/firebase/app';
 import { apiFetch } from '@/lib/api-base';
+import { isNativeApp, nativeOAuthSignIn } from '@/lib/nativeApp';
 import { firebaseAuth, SMS_SEND_TIMEOUT_MS } from '@/api/firebase/auth';
 
 const authError = (code, message = code) => Object.assign(new Error(message), { code });
@@ -208,6 +214,62 @@ describe('sign-up and social sign-in', () => {
     sdk.signInWithPopup.mockRejectedValue(authError('auth/multi-factor-auth-required'));
     sdk.getMultiFactorResolver.mockReturnValue({ hints: [{ factorId: 'phone', phoneNumber: '+61***' }] });
     await expect(firebaseAuth.signInWithApple()).rejects.toMatchObject({ mfaRequired: true });
+  });
+});
+
+describe('Google and Apple sign-in in the iPhone app', () => {
+  beforeEach(() => isNativeApp.mockReturnValue(true));
+  afterEach(() => isNativeApp.mockReturnValue(false));
+
+  it('uses the popup on the website', async () => {
+    isNativeApp.mockReturnValue(false);
+    sdk.signInWithPopup.mockResolvedValue({ user: { uid: 'user-1' } });
+    await expect(firebaseAuth.signInWithGoogle()).resolves.toEqual({ uid: 'user-1' });
+    expect(nativeOAuthSignIn).not.toHaveBeenCalled();
+    expect(sdk.signInWithCredential).not.toHaveBeenCalled();
+  });
+
+  it("signs in to the website's Firebase with the token from the phone's Google sign-in", async () => {
+    nativeOAuthSignIn.mockResolvedValue({ idToken: 'g-id', accessToken: 'g-access' });
+    sdk.signInWithCredential.mockResolvedValue({ user: { uid: 'user-1', displayName: 'Sam' } });
+
+    await expect(firebaseAuth.signInWithGoogle()).resolves.toMatchObject({ uid: 'user-1' });
+    expect(nativeOAuthSignIn).toHaveBeenCalledWith('google');
+    expect(sdk.GoogleAuthProvider.credential).toHaveBeenCalledWith('g-id', 'g-access');
+    expect(sdk.signInWithCredential).toHaveBeenCalledWith(auth, { google: { idToken: 'g-id', accessToken: 'g-access' } });
+    expect(sdk.signInWithPopup).not.toHaveBeenCalled();
+  });
+
+  it("uses Apple's token and nonce, and keeps the name Apple gives only the first time", async () => {
+    nativeOAuthSignIn.mockResolvedValue({ idToken: 'a-id', nonce: 'raw-nonce', displayName: 'Sam Lee' });
+    const user = { uid: 'user-1', displayName: null };
+    sdk.signInWithCredential.mockResolvedValue({ user });
+
+    await expect(firebaseAuth.signInWithApple()).resolves.toBe(user);
+    expect(nativeOAuthSignIn).toHaveBeenCalledWith('apple');
+    expect(sdk.OAuthProvider).toHaveBeenCalledWith('apple.com');
+    expect(sdk.signInWithCredential).toHaveBeenCalledWith(auth, { oauth: { idToken: 'a-id', rawNonce: 'raw-nonce' } });
+    expect(sdk.updateProfile).toHaveBeenCalledWith(user, { displayName: 'Sam Lee' });
+  });
+
+  it("doesn't overwrite a name the account already has", async () => {
+    nativeOAuthSignIn.mockResolvedValue({ idToken: 'a-id', nonce: 'n', displayName: 'Sam Lee' });
+    sdk.signInWithCredential.mockResolvedValue({ user: { uid: 'user-1', displayName: 'Samantha' } });
+    await firebaseAuth.signInWithApple();
+    expect(sdk.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('reports a cancelled sign-in plainly', async () => {
+    nativeOAuthSignIn.mockRejectedValue(authError('auth/popup-closed-by-user', 'The user canceled the sign-in flow.'));
+    await expect(firebaseAuth.signInWithGoogle()).rejects.toThrow('Sign in was cancelled');
+    expect(sdk.signInWithCredential).not.toHaveBeenCalled();
+  });
+
+  it('still asks for the SMS code when the account has 2FA', async () => {
+    nativeOAuthSignIn.mockResolvedValue({ idToken: 'g-id' });
+    sdk.signInWithCredential.mockRejectedValue(authError('auth/multi-factor-auth-required'));
+    sdk.getMultiFactorResolver.mockReturnValue({ hints: [{ factorId: 'phone', phoneNumber: '+61***' }] });
+    await expect(firebaseAuth.signInWithGoogle()).rejects.toMatchObject({ mfaRequired: true, phoneHint: '+61***' });
   });
 });
 

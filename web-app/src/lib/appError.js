@@ -29,7 +29,7 @@ const COMMON_MESSAGES = {
   'auth/captcha-check-failed': SECURITY_CHECK_FAILED,
   'auth/network-request-failed': 'Network error. Please check your connection and try again.',
   'auth/too-many-requests': 'Too many attempts. Please wait a few minutes and try again.',
-  'auth/user-disabled': 'This account has been disabled. Contact support@urbangaragesales.com.au.',
+  'auth/user-disabled': 'This account has been disabled. Contact admin@urbangaragesales.com.au.',
   'auth/requires-recent-login': 'For your security, please sign out and sign in again, then retry.',
   'auth/invalid-credential': 'Incorrect email or password.',
   'auth/wrong-password': 'Incorrect email or password.',

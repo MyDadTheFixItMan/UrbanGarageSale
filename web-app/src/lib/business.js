@@ -2,4 +2,4 @@
 // Vercel project's environment variables to show the ABN; leave it unset if you have none.
 export const BUSINESS_NAME = 'Urban Garage Sales';
 export const BUSINESS_ABN = import.meta.env.VITE_BUSINESS_ABN || '';
-export const SUPPORT_EMAIL = 'support@urbangaragesales.com.au';
+export const SUPPORT_EMAIL = 'admin@urbangaragesales.com.au';

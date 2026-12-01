@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { firebase } from '@/api/firebaseClient';
 import { toast } from 'sonner';
 import CreateListing from '@/pages/CreateListing';
+import { isNativeApp, openCheckout, paidListingsHidden } from '@/lib/nativeApp';
 
 jest.mock('@/api/firebaseClient', () => ({
   firebase: {
@@ -26,6 +27,7 @@ jest.mock('@/api/firebaseClient', () => ({
   },
 }));
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('@/lib/nativeApp', () => ({ paidListingsHidden: jest.fn(() => false), openCheckout: jest.fn(), isNativeApp: jest.fn(() => false) }));
 jest.mock('@/components/GooglePlacesAutocomplete', () => function MockAutocomplete({ id, value, disabled }) {
   return <input id={id} defaultValue={value} disabled={disabled} />;
 });
@@ -127,5 +129,77 @@ describe('publishing with a free listing code', () => {
     expect(await screen.findByText(/Free Listing Period Active/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Have a free listing code?' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Publish FREE' })).toBeInTheDocument();
+  });
+});
+
+describe("the iPhone app with the owner's switch for paid listings on", () => {
+  beforeEach(() => paidListingsHidden.mockReturnValue(true));
+  afterEach(() => paidListingsHidden.mockReturnValue(false));
+
+  it('offers no paid publishing or price, but still saves drafts', async () => {
+    await openDraft();
+
+    expect(screen.queryByRole('button', { name: 'Publish my Sale' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/to publish/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Drafts are kept for 2 days then deleted/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save as Draft' }));
+    await waitFor(() => expect(firebase.entities.GarageSale.update).toHaveBeenCalled());
+    expect(firebase.functions.invoke).not.toHaveBeenCalled();
+  });
+
+  it("doesn't mention paying when a code fails", async () => {
+    firebase.entities.FreeListingCode.redeem.mockRejectedValue(new Error('That code has been used.'));
+    await openDraft();
+    await applyCode('FREE-AAAA-BBBB');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish FREE' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      'That code has been used. Your listing is saved: press Use a code on it in My Listings to try another code.'));
+  });
+
+  it('still publishes with a free listing code', async () => {
+    await openDraft();
+    await applyCode('FREE-AAAA-BBBB');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish FREE' }));
+
+    await waitFor(() => expect(firebase.entities.FreeListingCode.redeem).toHaveBeenCalledWith('sale-1', 'FREE-AAAA-BBBB'));
+    expect(firebase.functions.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('the website (switch has no effect)', () => {
+  it('shows the price and the paid Publish button', async () => {
+    await openDraft();
+    expect(screen.getByRole('button', { name: 'Publish my Sale' })).toBeInTheDocument();
+    expect(screen.getByText(/to publish\. Drafts are kept/)).toBeInTheDocument();
+  });
+});
+
+describe('paying for a listing', () => {
+  it('goes to Stripe Checkout on the website', async () => {
+    firebase.functions.invoke.mockResolvedValue({ url: 'https://checkout.stripe.com/x' });
+    openCheckout.mockResolvedValue('redirected');
+    await openDraft();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish my Sale' }));
+
+    await waitFor(() => expect(openCheckout).toHaveBeenCalledWith('https://checkout.stripe.com/x'));
+    expect(firebase.functions.invoke).toHaveBeenCalledWith('createStripeCheckout', { saleId: 'sale-1' });
+    expect(toast.success).not.toHaveBeenCalledWith(expect.stringMatching(/shows as paid in My Listings/));
+  });
+
+  it('refreshes and goes to My Listings once Checkout is closed in the app', async () => {
+    isNativeApp.mockReturnValue(true);
+    firebase.functions.invoke.mockResolvedValue({ url: 'https://checkout.stripe.com/x' });
+    openCheckout.mockResolvedValue('closed');
+    await openDraft();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish my Sale' }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/shows as paid in My Listings/)));
+    expect(firebase.functions.invoke).toHaveBeenCalledWith('createStripeCheckout', { saleId: 'sale-1', app: true });
+    isNativeApp.mockReturnValue(false);
   });
 });

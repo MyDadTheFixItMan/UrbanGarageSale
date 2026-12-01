@@ -7,6 +7,7 @@ import { createPageUrl } from '../utils';
 import { formatAud } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/listings';
 import { LISTING_FEE_AUD } from '@/lib/pricing';
+import { isNativeApp, openCheckout, paidListingsHidden } from '@/lib/nativeApp';
 import { Loader2, Save, Send, Plus } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -31,7 +32,8 @@ async function coordinatesFor(form) {
     throw new Error('Failed to geocode address. Please check the address and try again.');
 }
 
-// Sends the seller to Stripe Checkout for the listing fee. Resolves to false if it couldn't.
+// Sends the seller to Stripe Checkout for the listing fee. Resolves to false if it couldn't, or,
+// in the iPhone app, once the seller has closed Checkout (it opens over the app there).
 async function startCheckout(saleId) {
     if (window.self !== window.top) {
         toast.error('Checkout only works from published apps. Please open this app in a new tab.');
@@ -39,10 +41,12 @@ async function startCheckout(saleId) {
     }
     try {
         toast.success('Redirecting to payment...');
-        const result = await firebase.functions.invoke('createStripeCheckout', { saleId });
+        // In the iPhone app Stripe returns to a page that needs no sign-in (AppPaymentDone).
+        const result = await firebase.functions.invoke('createStripeCheckout', isNativeApp() ? { saleId, app: true } : { saleId });
         if (!result.url) throw new Error('No checkout URL returned');
-        window.location.href = result.url;
-        return true;
+        if (await openCheckout(result.url) === 'redirected') return true;
+        toast.success('Your listing shows as paid in My Listings once the payment goes through.');
+        return false;
     } catch (error) {
         console.error('Payment error:', error);
         toast.error('Failed to start payment. Your listing is saved: press Pay on it in My Listings to try again.');
@@ -245,12 +249,22 @@ export default function CreateListing() {
                     setTimeout(goToProfile, 1500);
                 } catch (error) {
                     console.error('Error using free listing code:', error);
-                    toast.error(`${error.message} Your listing is saved: press Pay on it in My Listings to pay or use a code.`);
+                    toast.error(paidListingsHidden()
+                        ? `${error.message} Your listing is saved: press Use a code on it in My Listings to try another code.`
+                        : `${error.message} Your listing is saved: press Pay on it in My Listings to pay or use a code.`);
                     goToProfile();
                 }
+            } else if (paidListingsHidden()) {
+                // Can't happen (the button is hidden), but never start a purchase in the app then.
+                toast.success('Listing saved');
+                goToProfile();
             } else {
-                // Retrying here would save the listing a second time, so a failed start goes to the profile.
-                if (!(await startCheckout(id))) goToProfile();
+                // Retrying here would save the listing a second time, so a failed start goes to the
+                // profile. So does closing Checkout in the app, with the listings refreshed.
+                if (!(await startCheckout(id))) {
+                    queryClient.invalidateQueries({ queryKey: ['userListings'] });
+                    goToProfile();
+                }
             }
         },
         onError: (error) => {
@@ -263,9 +277,14 @@ export default function CreateListing() {
     // A free period needs no code, so an applied code is kept for another listing.
     const codeToUse = !isActiveEdit && !freePeriod ? freeCode : null;
     const publishFree = freePeriod || Boolean(codeToUse);
+    // The owner's switch for the iPhone app (lib/nativeApp.js): paid listings can't be bought there,
+    // so only free ones (free period or code) can be published; drafts still save.
+    const payHidden = paidListingsHidden();
+    const canPublish = isActiveEdit || publishFree || !payHidden;
 
     const handleSubmit = (asDraft) => {
         if (saving.current) return;
+        if (!asDraft && !canPublish) return;
         const problem = listingFormProblem(formData, { datesLocked: isActiveEdit, asDraft });
         if (problem) {
             toast.error(problem);
@@ -363,7 +382,8 @@ export default function CreateListing() {
                 {!isActiveEdit && (
                     <Alert className="mb-6 border-brand-orange/30 bg-brand-orange/10">
                         <AlertDescription className="text-navy text-center">
-                            Listings are <strong>{formatAud(LISTING_FEE_AUD).replace(/\.00$/, '')}</strong> (incl. GST) to publish. Drafts are kept for 2 days then deleted.
+                            {!payHidden && <>Listings are <strong>{formatAud(LISTING_FEE_AUD).replace(/\.00$/, '')}</strong> (incl. GST) to publish. </>}
+                            Drafts are kept for 2 days then deleted.
                         </AlertDescription>
                     </Alert>
                 )}
@@ -399,25 +419,27 @@ export default function CreateListing() {
                                 Save as Draft
                             </Button>
                         )}
-                        <Button
-                            onClick={() => handleSubmit(false)}
-                            disabled={createMutation.isPending}
-                            className={`flex-1 h-12 gap-2 ${publishFree ? 'bg-green-600 hover:bg-green-700' : 'bg-navy hover:bg-navy-dark'}`}
-                        >
-                            {createMutation.isPending ? (
-                                <Loader2 className="w-5 h-5 animate-spin" />
-                            ) : isActiveEdit ? (
-                                <>
-                                    <Save className="w-5 h-5" />
-                                    {needsReapproval ? 'Send for Approval' : 'Save Changes'}
-                                </>
-                            ) : (
-                                <>
-                                    <Send className="w-5 h-5" />
-                                    {publishFree ? 'Publish FREE' : 'Publish my Sale'}
-                                </>
-                            )}
-                        </Button>
+                        {canPublish && (
+                            <Button
+                                onClick={() => handleSubmit(false)}
+                                disabled={createMutation.isPending}
+                                className={`flex-1 h-12 gap-2 ${publishFree ? 'bg-green-600 hover:bg-green-700' : 'bg-navy hover:bg-navy-dark'}`}
+                            >
+                                {createMutation.isPending ? (
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                ) : isActiveEdit ? (
+                                    <>
+                                        <Save className="w-5 h-5" />
+                                        {needsReapproval ? 'Send for Approval' : 'Save Changes'}
+                                    </>
+                                ) : (
+                                    <>
+                                        <Send className="w-5 h-5" />
+                                        {publishFree ? 'Publish FREE' : 'Publish my Sale'}
+                                    </>
+                                )}
+                            </Button>
+                        )}
                     </div>
                 </div>
             </div>

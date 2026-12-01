@@ -8,6 +8,7 @@ const {
     contactResponseEmailHtml,
     emailText,
     recentlySignedIn,
+    checkoutReturnUrls,
 } = require('../lib/helpers');
 
 const photoUrl = (path) =>
@@ -216,4 +217,24 @@ test('recentlySignedIn: only a sign-in within the window counts', () => {
     assert.equal(recentlySignedIn({}, 600, now), false);
     assert.equal(recentlySignedIn(undefined, 600, now), false);
     assert.equal(recentlySignedIn({ auth_time: 'soon' }, 600, now), false);
+});
+
+test('checkoutReturnUrls sends website payments back to the Payment page', () => {
+    assert.deepEqual(checkoutReturnUrls('https://www.example.test', 'sale1'), {
+        success_url: 'https://www.example.test/Payment?id=sale1&session_id={CHECKOUT_SESSION_ID}',
+        cancel_url: 'https://www.example.test/CreateListing?edit=sale1',
+    });
+});
+
+test('checkoutReturnUrls sends iPhone app payments to the public "tap Done" page', () => {
+    assert.deepEqual(checkoutReturnUrls('https://www.example.test', 'sale1', true), {
+        success_url: 'https://www.example.test/app-payment-done?status=success',
+        cancel_url: 'https://www.example.test/app-payment-done?status=cancel',
+    });
+});
+
+test('checkoutReturnUrls only takes the app pages for exactly true', () => {
+    for (const notTrue of [false, 'true', 1, {}, null, undefined]) {
+        assert.match(checkoutReturnUrls('https://www.example.test', 'sale1', notTrue).success_url, /\/Payment\?id=sale1/);
+    }
 });

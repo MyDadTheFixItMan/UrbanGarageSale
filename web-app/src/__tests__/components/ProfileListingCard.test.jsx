@@ -3,6 +3,9 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 import ProfileListingCard from '@/pages/profile/ProfileListingCard';
+import { paidListingsHidden } from '@/lib/nativeApp';
+
+jest.mock('@/lib/nativeApp', () => ({ paidListingsHidden: jest.fn(() => false) }));
 
 const listing = (overrides) => ({
   id: 'sale-1', title: 'Moving sale', address: '25 Moorabool Street', suburb: 'Geelong', start_date: '2026-11-07', ...overrides,
@@ -34,6 +37,20 @@ describe('ProfileListingCard', () => {
   it('offers no sale tags for a listing that is not live', () => {
     renderCard({ status: 'draft' });
     expect(screen.queryByRole('button', { name: 'Print sale tags' })).not.toBeInTheDocument();
+  });
+
+  it('offers to pay for an unpaid draft', () => {
+    renderCard({ status: 'draft', payment_status: 'pending' });
+    expect(screen.getByRole('button', { name: /^Pay / })).toBeInTheDocument();
+  });
+
+  it("offers a free listing code instead of paying in the iPhone app when the owner's switch is on", () => {
+    paidListingsHidden.mockReturnValue(true);
+    renderCard({ status: 'draft', payment_status: 'pending' });
+    expect(screen.queryByRole('button', { name: /^Pay / })).not.toBeInTheDocument();
+    const useCode = screen.getByRole('button', { name: 'Use a code' });
+    expect(useCode.closest('a')).toHaveAttribute('href', '/Payment?id=sale-1');
+    paidListingsHidden.mockReturnValue(false);
   });
 
   it('prints the sale poster from a labelled button', () => {

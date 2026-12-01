@@ -1,0 +1,12 @@
+node_modules/
+
+# Firebase's settings file for the app. Download it from the Firebase console and put it in
+# ios/App/App/ (see README.md). Never commit it: this repo is public.
+GoogleService-Info.plist
+
+# Symlinks Capacitor makes on a Mac for the Firebase sign-in package (cap sync).
+ios/App/CapApp-SPM/symlinks/
+
+# The app's own values for this machine/build (Google sign-in client). Copy
+# ios/App/Secrets.example.xcconfig to ios/App/Secrets.xcconfig and fill it in.
+ios/App/Secrets.xcconfig

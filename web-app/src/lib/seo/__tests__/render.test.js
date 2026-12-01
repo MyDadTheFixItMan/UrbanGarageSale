@@ -182,6 +182,14 @@ describe('Event data', () => {
     });
 });
 
+describe("the iPhone app's Stripe return page", () => {
+    it('is a known page, left out of search results and the sitemap', () => {
+        expect(resolveRoute('/app-payment-done', '?status=success')).toEqual({ type: 'static', page: 'AppPaymentDone' });
+        expect(staticPage('AppPaymentDone').head).toContain('noindex');
+        expect(sitemapXml([], TODAY)).not.toContain('app-payment-done');
+    });
+});
+
 describe('sitemap', () => {
     test('lists the public pages, upcoming sales and their suburbs', () => {
         const xml = sitemapXml([sale(), sale({ id: 'old', start_date: '2026-11-01', end_date: '2026-11-01' }), sale({ id: 'p', status: 'pending_approval' })], TODAY);

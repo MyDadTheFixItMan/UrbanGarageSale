@@ -121,9 +121,10 @@ export function useCardPayments(user, setUser) {
         const code = params.get('code');
         const state = params.get('state');
         if (error) {
+            // Fixed wording only: the address bar's text could be anything a link put there.
             toast.error(error === 'access_denied'
                 ? 'Square was not connected. You can connect it any time from your Profile.'
-                : 'Square connection failed: ' + error);
+                : 'Square could not be connected. Please try again.');
             cleanOAuthParams();
             closeIfSquarePopup();
             return;

@@ -60,6 +60,12 @@ describe('useCardPayments returning from Square', () => {
     expect(closeSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('never shows the error text from the address, only fixed wording', () => {
+    openProfile('?error=Visit%20evil.example%20to%20claim%20your%20refund&state=x');
+    expect(toast.error).toHaveBeenCalledWith('Square could not be connected. Please try again.');
+    expect(JSON.stringify(toast.error.mock.calls)).not.toMatch(/evil/);
+  });
+
   it('leaves a normal tab open', async () => {
     apiFetch.mockImplementation(() => okJson({ cardPaymentsEnabled: true }));
     openProfile('?code=c&state=s');

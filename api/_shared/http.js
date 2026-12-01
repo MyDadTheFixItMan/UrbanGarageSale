@@ -81,7 +81,8 @@ export function requireSecondFactor(decoded) {
   return decoded;
 }
 
-// Stripe's minimum charge for AUD is A$0.50.
+// Smallest card charge. Square accepts card payments from 1c, but card sales under 50c aren't
+// worth taking by card; cash sales use their own minimum (5c).
 export const MIN_AUD_AMOUNT = 0.5;
 export const MAX_AUD_AMOUNT = 10000;
 // Card charges carry the fraud risk, so they stop well below the limit on recorded cash sales.

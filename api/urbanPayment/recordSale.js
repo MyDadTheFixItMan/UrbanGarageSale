@@ -21,7 +21,7 @@ export default async (req, res) => {
     await rateLimit(decoded.uid, 'recordSale', 60);
     const body = await readJsonBody(req);
 
-    // Card sales must go through recordTapToPaySale so Stripe can confirm them.
+    // Card sales must go through recordCardSale so Square can confirm them.
     if (body.paymentMethod && body.paymentMethod !== 'cash') {
       throw new HttpError(400, 'Only cash sales can be recorded here');
     }

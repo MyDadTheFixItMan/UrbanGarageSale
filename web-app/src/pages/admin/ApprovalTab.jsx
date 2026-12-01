@@ -16,6 +16,7 @@ import { LISTING_STATUS } from '@/lib/listings';
 import ListingEditRow from './ListingEditRow';
 import ListingRow from './ListingRow';
 import { ADMIN_KEY, usePagedQuery, LoadMoreButton, ListLoading } from './usePagedQuery';
+import { SectionHeading } from './adminUi';
 import { rejectionToast } from './rejectionToast';
 
 const errorText = (error) => error.message || error.code || 'Unknown error';
@@ -36,7 +37,7 @@ function ReasonDialog({ open, title, description, subjectLabel, subject, confirm
                 </DialogHeader>
                 <div className="space-y-4 pt-4">
                     <div>
-                        <p className="text-sm text-slate-500 mb-2">
+                        <p className="text-sm text-slate-600 mb-2">
                             {subjectLabel}: <strong>{subject}</strong>
                         </p>
                         <Textarea
@@ -54,7 +55,7 @@ function ReasonDialog({ open, title, description, subjectLabel, subject, confirm
                         <Button
                             onClick={() => onConfirm(reason, close)}
                             disabled={!reason.trim() || pending}
-                            className="flex-1 bg-red-500 hover:bg-red-600"
+                            className="flex-1 bg-red-600 hover:bg-red-700 text-white"
                         >
                             {confirmLabel}
                         </Button>
@@ -161,16 +162,17 @@ export default function ApprovalTab() {
             {paged.isLoading || pagedEdits.isLoading ? (
                 <ListLoading />
             ) : nothingWaiting ? (
-                <div className="text-center py-12 bg-white rounded-xl border">
-                    <Check className="w-12 h-12 text-green-300 mx-auto mb-4" />
-                    <p className="text-slate-500">No pending listings</p>
+                <div className="text-center py-12 bg-white rounded-xl border border-slate-200">
+                    <Check className="w-12 h-12 text-green-600 mx-auto mb-3" aria-hidden="true" />
+                    <p className="text-slate-600">No pending listings</p>
                 </div>
             ) : (
-                <>
+                <div className="space-y-6">
                     {edits.length > 0 && (
-                        <>
-                            <h3 className="font-semibold text-navy">Edits to live listings</h3>
-                            <p className="text-sm text-slate-500">Buyers keep seeing the current version until you approve.</p>
+                        <section className="space-y-3">
+                            <SectionHeading count={`${edits.length}${pagedEdits.hasMore ? "+" : ""}`} note="Buyers keep seeing the current version until you approve.">
+                                Edits to live listings
+                            </SectionHeading>
                             {edits.map(({ edit, listing }) => (
                                 <ListingEditRow
                                     key={edit.id}
@@ -182,22 +184,24 @@ export default function ApprovalTab() {
                                 />
                             ))}
                             <LoadMoreButton paged={pagedEdits} />
-                        </>
+                        </section>
                     )}
-                    {pendingListings.length > 0 && edits.length > 0 && (
-                        <h3 className="font-semibold text-navy">New listings</h3>
+                    {pendingListings.length > 0 && (
+                        <section className="space-y-3">
+                            {edits.length > 0 && <SectionHeading count={`${pendingListings.length}${paged.hasMore ? "+" : ""}`}>New listings</SectionHeading>}
+                            {pendingListings.map((listing) => (
+                                <ListingRow
+                                    key={listing.id}
+                                    listing={listing}
+                                    adminTab="pending"
+                                    onApprove={(l) => approveMutation.mutate(l)}
+                                    onReject={setListingToReject}
+                                />
+                            ))}
+                        </section>
                     )}
-                    {pendingListings.map((listing) => (
-                        <ListingRow
-                            key={listing.id}
-                            listing={listing}
-                            adminTab="pending"
-                            onApprove={(l) => approveMutation.mutate(l)}
-                            onReject={setListingToReject}
-                        />
-                    ))}
                     <LoadMoreButton paged={paged} />
-                </>
+                </div>
             )}
 
             <ReasonDialog

@@ -71,6 +71,7 @@ describe('admin dashboard helpers', () => {
   describe('paymentsSince', () => {
     it('starts "today" at midnight', () => {
       expect(paymentsSince('today', NOW)).toEqual(new Date(2026, 9, 9));
+      expect(paymentsSince('thisMonth', NOW)).toEqual(new Date(2026, 9, 1));
     });
 
     it('goes back 7 or 30 days for week and month', () => {

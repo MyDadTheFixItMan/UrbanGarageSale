@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Trash2 } from 'lucide-react';
+import { Loader2, Trash2, Mail, Reply } from 'lucide-react';
 import { toast } from "sonner";
 import { format } from 'date-fns';
 import { firebase } from '@/api/firebaseClient';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AU_DATE_TIME } from '@/lib/format';
 import { toDate, filterMessages } from './adminStats';
 import { ADMIN_KEY, usePagedQuery, LoadMoreButton, ListLoading } from './usePagedQuery';
+import { TabHeader, FilterPills, EmptyState, TAP } from './adminUi';
+
+const FILTER_OPTIONS = [['all', 'All Messages'], ['waiting', 'Waiting for Response'], ['closed', 'Closed (Responded)']];
 
 const EMPTY_TEXT = {
     all: 'No contact messages yet',
@@ -92,125 +94,116 @@ export default function MessagesTab({ currentUserEmail }) {
 
     return (
         <Card>
-            <CardHeader>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <CardTitle>Messages</CardTitle>
-                    <Select value={filter} onValueChange={setFilter}>
-                        <SelectTrigger className="w-full sm:w-48" aria-label="Filter messages">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All Messages</SelectItem>
-                            <SelectItem value="waiting">Waiting for Response</SelectItem>
-                            <SelectItem value="closed">Closed (Responded)</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
+            <TabHeader icon={Mail} title="Messages">
+                <FilterPills label="Filter messages" value={filter} onChange={setFilter} options={FILTER_OPTIONS} />
+            </TabHeader>
+            <CardContent className="p-3 sm:p-5">
                 {paged.isLoading ? (
                     <ListLoading />
                 ) : visible.length === 0 ? (
-                    <div className="text-center py-8">
-                        <p className="text-slate-500">{EMPTY_TEXT[filter]}</p>
-                    </div>
+                    <EmptyState icon={Mail}>{EMPTY_TEXT[filter]}</EmptyState>
                 ) : (
-                    <div className="space-y-4">
-                        {visible.map((message) => (
-                            <Card key={message.id} className={`border ${message.status === 'unread' ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-200'}`}>
-                                <CardContent className="pt-6">
-                                    <div className="space-y-3">
-                                        <div className="flex items-start justify-between">
-                                            <div className="flex-1">
-                                                <h3 className="font-semibold text-slate-700">{message.name}</h3>
-                                                <p className="text-sm text-slate-500">{message.email}</p>
-                                            </div>
-                                            <div className="text-right">
-                                                <p className="text-xs text-slate-500">{formatWhen(message.created_at)}</p>
-                                                {message.status === 'unread' && (
-                                                    <Badge className="bg-blue-500 text-white mt-1">Unread</Badge>
+                    <div className="space-y-3">
+                        {visible.map((message) => {
+                            const unread = message.status === 'unread';
+                            const replying = expandedId === message.id;
+                            return (
+                                <article
+                                    key={message.id}
+                                    className={`rounded-xl border p-3 sm:p-4 space-y-3 ${unread ? 'border-blue-200 border-l-4 border-l-blue-600 bg-blue-50/40' : 'border-slate-200 bg-white'}`}
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h3 className="font-semibold text-navy break-words">{message.name}</h3>
+                                                {unread && (
+                                                    <Badge className="bg-blue-600 hover:bg-blue-600 text-white shadow-none">Unread</Badge>
                                                 )}
                                             </div>
+                                            <p className="text-sm text-slate-600 break-all">{message.email}</p>
                                         </div>
-                                        <p className="text-slate-700 whitespace-pre-wrap">{message.message}</p>
+                                        <p className="text-xs text-slate-600 text-right shrink-0">{formatWhen(message.created_at)}</p>
+                                    </div>
+                                    <p className="text-slate-800 whitespace-pre-wrap break-words">{message.message}</p>
 
-                                        {message.response && (
-                                            <div className="mt-4 p-3 bg-green-50 rounded border border-green-200">
-                                                <p className="text-xs font-semibold text-green-700 mb-1">Response from {message.response_by || 'Admin'}</p>
-                                                <p className="text-sm text-green-800 whitespace-pre-wrap">{message.response}</p>
-                                                {message.response_at && (
-                                                    <p className="text-xs text-green-600 mt-2">{formatWhen(message.response_at)}</p>
-                                                )}
-                                            </div>
-                                        )}
+                                    {message.response && (
+                                        <div className="p-3 bg-green-50 rounded-lg border border-green-200">
+                                            <p className="text-xs font-semibold text-green-800 mb-1">Response from {message.response_by || 'Admin'}</p>
+                                            <p className="text-sm text-green-900 whitespace-pre-wrap break-words">{message.response}</p>
+                                            {message.response_at && (
+                                                <p className="text-xs text-green-800 mt-2">{formatWhen(message.response_at)}</p>
+                                            )}
+                                        </div>
+                                    )}
 
-                                        {expandedId === message.id && (
-                                            <div className="mt-4 space-y-2 p-3 bg-slate-50 rounded border border-slate-200">
-                                                <label htmlFor={`response-${message.id}`} className="text-sm font-medium text-slate-700">Your Response</label>
-                                                <Textarea
-                                                    id={`response-${message.id}`}
-                                                    value={responseTexts[message.id] || ''}
-                                                    onChange={(e) => setResponseTexts((prev) => ({ ...prev, [message.id]: e.target.value }))}
-                                                    placeholder="Type your response here..."
-                                                    rows={4}
-                                                    className="resize-none"
-                                                />
-                                                <div className="flex gap-2">
-                                                    <Button
-                                                        size="sm"
-                                                        onClick={() => respond.mutate({ message, response: responseTexts[message.id] })}
-                                                        disabled={respond.isPending || !responseTexts[message.id]?.trim()}
-                                                        className="bg-green-600 hover:bg-green-700"
-                                                    >
-                                                        {respond.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
-                                                        Send Response
-                                                    </Button>
-                                                    <Button size="sm" variant="outline" onClick={() => closeReply(message.id)}>
-                                                        Cancel
-                                                    </Button>
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        <div className="flex gap-2 pt-2">
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => updateStatus.mutate({
-                                                    messageId: message.id,
-                                                    status: message.status === 'unread' ? 'read' : 'unread'
-                                                })}
-                                                disabled={updateStatus.isPending}
-                                                className="flex-1"
-                                            >
-                                                {updateStatus.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
-                                                {message.status === 'unread' ? 'Mark as Read' : 'Mark as Unread'}
-                                            </Button>
-                                            {!message.response && (
+                                    {replying && (
+                                        <div className="space-y-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                                            <label htmlFor={`response-${message.id}`} className="text-sm font-medium text-slate-700">Your Response</label>
+                                            <Textarea
+                                                id={`response-${message.id}`}
+                                                value={responseTexts[message.id] || ''}
+                                                onChange={(e) => setResponseTexts((prev) => ({ ...prev, [message.id]: e.target.value }))}
+                                                placeholder="Type your response here..."
+                                                rows={4}
+                                                className="resize-none bg-white"
+                                                autoFocus
+                                            />
+                                            <div className="flex gap-2">
                                                 <Button
                                                     size="sm"
-                                                    variant="outline"
-                                                    onClick={() => setExpandedId(expandedId === message.id ? null : message.id)}
-                                                    className="bg-blue-50 hover:bg-blue-100"
+                                                    onClick={() => respond.mutate({ message, response: responseTexts[message.id] })}
+                                                    disabled={respond.isPending || !responseTexts[message.id]?.trim()}
+                                                    className="h-11 sm:h-9 bg-green-700 hover:bg-green-800 text-white"
                                                 >
-                                                    {expandedId === message.id ? 'Close' : 'Reply'}
+                                                    {respond.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                                                    Send Response
                                                 </Button>
-                                            )}
+                                                <Button size="sm" variant="outline" className="h-11 sm:h-9" onClick={() => closeReply(message.id)}>
+                                                    Cancel
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="flex flex-wrap gap-2">
+                                        {!message.response && !replying && (
                                             <Button
                                                 size="sm"
-                                                variant="outline"
-                                                onClick={() => remove.mutate(message.id)}
-                                                disabled={remove.isPending}
-                                                className="text-red-600 hover:text-red-700"
-                                                aria-label="Delete message"
+                                                onClick={() => setExpandedId(message.id)}
+                                                className="h-11 sm:h-9 bg-navy hover:bg-navy-dark text-white"
                                             >
-                                                {remove.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                                                <Reply className="w-4 h-4" aria-hidden="true" />
+                                                Reply
                                             </Button>
-                                        </div>
+                                        )}
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => updateStatus.mutate({
+                                                messageId: message.id,
+                                                status: unread ? 'read' : 'unread'
+                                            })}
+                                            disabled={updateStatus.isPending}
+                                            className="h-11 sm:h-9"
+                                        >
+                                            {updateStatus.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                                            {unread ? 'Mark as Read' : 'Mark as Unread'}
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => remove.mutate(message.id)}
+                                            disabled={remove.isPending}
+                                            className={`${TAP} px-0 ml-auto text-red-700 border-red-200 hover:bg-red-50 hover:text-red-800`}
+                                            aria-label="Delete message"
+                                            title="Delete message"
+                                        >
+                                            {remove.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                                        </Button>
                                     </div>
-                                </CardContent>
-                            </Card>
-                        ))}
+                                </article>
+                            );
+                        })}
                     </div>
                 )}
                 {/* "Waiting" and "Closed" filter the messages loaded so far. */}

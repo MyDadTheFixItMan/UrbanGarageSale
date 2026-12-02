@@ -127,7 +127,7 @@ class _ManualCashEntryScreenState extends State<ManualCashEntryScreen> {
                     SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Record cash payments from your garage sale. These won\'t go through Stripe.',
+                        'Record cash payments from your garage sale. These don\'t go through Square.',
                         style: TextStyle(color: Colors.blue, fontSize: 13),
                       ),
                     ),

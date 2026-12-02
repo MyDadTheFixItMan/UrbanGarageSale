@@ -24,8 +24,6 @@ VITE_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
 VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
 VITE_FIREBASE_APP_ID=your_app_id
 
-# Stripe Configuration
-
 # API Configuration
 VITE_API_BASE_URL=http://localhost:3000
 ```

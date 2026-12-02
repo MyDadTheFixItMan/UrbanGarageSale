@@ -1,1 +1,3 @@
 #include "Generated.xcconfig"
+// SQUARE_APPLICATION_ID only, written by the Runner scheme pre-action (not in git).
+#include? "SquareDefines.xcconfig"

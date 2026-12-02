@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom';
 import { createPageUrl } from '../utils';
 import { formatAud } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/listings';
-import { CARD_FEES, describeCardFee } from '@/lib/pricing';
 import { Smartphone, RefreshCw, CreditCard, Banknote, FileText, ChevronRight, Plus, ShieldCheck } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -18,7 +17,7 @@ const EMPTY_STATS = { totalEarnings: 0, totalSales: 0 };
 
 // The web dashboard has no card reader, so it cannot take card payments itself.
 // Card sales are taken in the Urban Pay mobile app (Tap to Pay), which records them
-// only after Stripe confirms the payment succeeded.
+// only after Square confirms the payment succeeded.
 const CARD_PAYMENT_NOTICE = 'Card payments are taken with Tap to Pay in the Urban Pay mobile app. They will appear here once completed.';
 
 // Urban Pay needs a signed-in user whose current session completed SMS 2FA.
@@ -182,7 +181,7 @@ export default function UrbanPay() {
         loadGarageSales();
     }, [refreshSellerStats, loadGarageSales]);
 
-    const cardPaymentsEnabled = user?.cardPaymentsEnabled === true && !!user?.stripeConnectId;
+    const cardPaymentsEnabled = user?.cardPaymentsEnabled === true && !!user?.squareMerchantId;
     const salesCount = typeof sellerStats.totalSales === 'number' ? sellerStats.totalSales : 0;
 
     if (loading) {
@@ -307,7 +306,7 @@ export default function UrbanPay() {
                                                 </Button>
                                             )}
                                         >
-                                            Take contactless card payments on your phone in the Urban Pay app. A fee of {describeCardFee(CARD_FEES.tap_to_pay)} (incl. GST) per sale comes out of your payout.
+                                            Take contactless card payments on your phone in the Urban Pay app. Payments go to your Square account, less Square's card fee (from 1.6% per tap).
                                         </PaymentOptionCard>
                                     ) : (
                                         <PaymentOptionCard
@@ -324,7 +323,7 @@ export default function UrbanPay() {
                                                 </Link>
                                             )}
                                         >
-                                            Turn on card payments in your profile to take contactless payments on your phone.
+                                            Connect your Square account in your profile to take contactless payments on your phone.
                                         </PaymentOptionCard>
                                     )}
                                 </div>
@@ -350,7 +349,7 @@ export default function UrbanPay() {
                             <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/70 p-4">
                                 <ShieldCheck className="w-5 h-5 text-brand-teal flex-shrink-0 mt-0.5" />
                                 <p className="text-sm text-slate-600">
-                                    Card payments are processed securely by Stripe and appear here once they go through. Cash sales you record count towards your earnings straight away.
+                                    Card payments are processed securely by Square and appear here once they go through. Cash sales you record count towards your earnings straight away.
                                 </p>
                             </div>
                     </div>

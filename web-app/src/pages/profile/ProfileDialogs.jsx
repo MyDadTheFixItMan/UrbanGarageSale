@@ -343,13 +343,17 @@ export function PrintSignDialog({ listing, onClose, onPrint }) {
     );
 }
 
-export function StripeSetupDialog({ open, onOpenChange, creating, linking, onCreate, onLink }) {
+// Card payments go to the seller's own Square account. Square's sign-in page also lets sellers
+// create a free Square account, so there is one button for both.
+export function SquareSetupDialog({ open, onOpenChange, connected, enabled, businessName, linking, disconnecting, onConnect, onDisconnect }) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Set Up Card Payments</DialogTitle>
-                    <DialogDescription>How would you like to accept card payments?</DialogDescription>
+                    <DialogTitle>{connected ? 'Card Payments' : 'Set Up Card Payments'}</DialogTitle>
+                    <DialogDescription>
+                        Card payments are taken with Tap to Pay in the Urban Pay app and paid into your own Square account.
+                    </DialogDescription>
                 </DialogHeader>
 
                 <div className="bg-blue-50 border border-blue-200 rounded-md p-3 mb-2">
@@ -358,41 +362,45 @@ export function StripeSetupDialog({ open, onOpenChange, creating, linking, onCre
                     </p>
                 </div>
 
-                <div className="space-y-4">
-                    <div className="border rounded-lg p-4 hover:bg-slate-50 cursor-pointer transition">
-                        <h3 className="font-semibold text-sm mb-2">Create New Stripe Account</h3>
+                {connected ? (
+                    <div className="border rounded-lg p-4">
+                        <h3 className="font-semibold text-sm mb-2">
+                            {enabled ? 'Square connected' : 'Square needs attention'}
+                        </h3>
                         <p className="text-xs text-slate-600 mb-4">
-                            We&apos;ll set up a new Stripe Express account for you. You&apos;ll be guided through the onboarding process.
+                            {enabled
+                                ? `Card payments go to ${businessName || 'your Square account'}. Square takes its card fee from each payment.`
+                                : 'Square isn\'t accepting card payments for this account right now. Check your Square Dashboard, or connect Square again.'}
                         </p>
-                        <Button onClick={onCreate} disabled={creating} className="w-full bg-green-600 hover:bg-green-700 text-white">
-                            {creating ? (
-                                <>
-                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    Creating Account...
-                                </>
-                            ) : (
-                                'Create New Account'
+                        <div className="flex flex-col gap-2">
+                            {!enabled && (
+                                <Button onClick={onConnect} disabled={linking} className="w-full bg-blue-600 hover:bg-blue-700 text-white">
+                                    {linking ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Opening Square...</> : 'Connect Square again'}
+                                </Button>
                             )}
-                        </Button>
+                            <Button variant="outline" onClick={onDisconnect} disabled={disconnecting} className="w-full">
+                                {disconnecting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Disconnecting...</> : 'Disconnect Square'}
+                            </Button>
+                        </div>
                     </div>
-
+                ) : (
                     <div className="border rounded-lg p-4 hover:bg-slate-50 transition">
-                        <h3 className="font-semibold text-sm mb-2">Link Existing Stripe Account</h3>
+                        <h3 className="font-semibold text-sm mb-2">Connect your Square account</h3>
                         <p className="text-xs text-slate-600 mb-4">
-                            Connect your existing Stripe account securely via Stripe OAuth.
+                            Sign in to Square, or create a free Square account, and allow Urban Garage Sales to take payments for you. Square charges its card fee (from 1.6% per tap) from each payment.
                         </p>
-                        <Button onClick={onLink} disabled={linking} className="w-full bg-blue-600 hover:bg-blue-700 text-white">
+                        <Button onClick={onConnect} disabled={linking} className="w-full bg-blue-600 hover:bg-blue-700 text-white">
                             {linking ? (
                                 <>
                                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    Redirecting to Stripe...
+                                    Opening Square...
                                 </>
                             ) : (
-                                'Connect with Stripe'
+                                'Connect Square'
                             )}
                         </Button>
                     </div>
-                </div>
+                )}
             </DialogContent>
         </Dialog>
     );

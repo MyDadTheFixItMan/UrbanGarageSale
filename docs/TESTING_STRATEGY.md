@@ -187,12 +187,12 @@ src/lib/AuthContext.jsx:      0% (context, phased)
 ```javascript
 firebase.auth.login('test@example.com', 'password')
 firebase.entities.GarageSale.create({ title: 'Test Sale', ... })
-firebase.functions.invoke('createStripeCheckout', { ... })
+firebase.functions.invoke('createListingCheckout', { ... })
 ```
 
 **Mock API Responses**:
 - HandyAPI: Returns structured suburb/postcode data
-- Stripe: Mock checkout URL and session IDs
+- Square: Mock checkout URL and order IDs
 - Google Places: Valid address completions
 
 ---
@@ -223,7 +223,7 @@ These user journeys MUST have test coverage:
 
 ### 3. Payment Processing ✅ (Partial)
 - Calculate listing fee ($10 AUD)
-- Initiate Stripe checkout
+- Initiate Square checkout
 - Handle payment success
 - Handle payment failure/retry
 - Detect free listing period
@@ -253,7 +253,7 @@ These user journeys MUST have test coverage:
 | Email already registered | ✅ | Suggest sign in instead |
 | Firebase auth fails | ✅ | Graceful error display |
 | Image upload fails | 📋 | Preserve form, retry button |
-| Stripe session expires | 📋 | Redirect to create checkout |
+| Square checkout abandoned | 📋 | Redirect to create checkout |
 
 ### Retry Logic
 

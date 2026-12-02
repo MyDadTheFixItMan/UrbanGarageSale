@@ -75,10 +75,11 @@ test('users can create their own profile with the default role only', async () =
   await assertFails(setDoc(doc(db, 'users/someone-else'), { full_name: 'Mallory' }));
 });
 
-test('users cannot set role, 2FA or Stripe fields on their profile', async () => {
+test('users cannot set role, 2FA or Square (card payments) fields on their profile', async () => {
   await seed('users/alice', { full_name: 'Alice', role: 'user' });
   const db = as.user('alice');
-  for (const field of ['role', 'two_fa_enabled', 'cardPaymentsEnabled', 'stripeConnectId']) {
+  for (const field of ['role', 'two_fa_enabled', 'cardPaymentsEnabled', 'squareMerchantId', 'squareBusinessName',
+    'squareLocationName', 'squareStatus', 'squareConnectedAt', 'stripeConnectId', 'stripeAccountType', 'linkedAt']) {
     await assertFails(updateDoc(doc(db, 'users/alice'), { [field]: field === 'role' ? 'admin' : true }), field);
   }
   await assertSucceeds(updateDoc(doc(db, 'users/alice'), { full_name: 'Alice B', phone: '+61412345678' }));
@@ -480,10 +481,10 @@ test('clients may only record a $0 free-period payment for their own free listin
     garage_sale_id: 'free', user_id: 'alice', amount: 0, payment_method: 'free_period', status: 'completed', ...overrides,
   });
   await assertSucceeds(setDoc(doc(db, 'payments/p1'), payment()));
-  await assertFails(setDoc(doc(db, 'payments/p2'), payment({ amount: 10, payment_method: 'stripe' })));
+  await assertFails(setDoc(doc(db, 'payments/p2'), payment({ amount: 10, payment_method: 'square' })));
   await assertFails(setDoc(doc(db, 'payments/p3'), payment({ garage_sale_id: 'unpaid' })));
   await assertFails(setDoc(doc(as.user('bob'), 'payments/p4'), payment({ user_id: 'bob' })));
-  await assertFails(setDoc(doc(db, 'payments/p5'), payment({ transaction_id: 'pi_fake' })));
+  await assertFails(setDoc(doc(db, 'payments/p5'), payment({ transaction_id: 'fakeSquarePayment' })));
 });
 
 test('payments are readable by their owner and admins only; updates are admin only', async () => {
@@ -578,9 +579,18 @@ test('sellers cannot record a free-code payment or publish with a code from the 
 
 // ---------- Server-only collections ----------
 
-test('auditLog, oauth_states and rateLimits have no client access', async () => {
+test('auditLog, oauth_states, rateLimits, listingCheckouts and the Square token and payment records have no client access', async () => {
   await seed('auditLog/a', { action: 'setUserRole' });
-  for (const path of ['auditLog/a', 'oauth_states/s', 'rateLimits/r']) {
+  await seed('listingCheckouts/o', { sale_id: 'a', user_id: 'alice', order_id: 'o' });
+  await seed('squareConnections/alice', { accessToken: 'v1.encrypted', merchantId: 'M1' });
+  await seed('urbanPayAttempts/ugsref', { sellerId: 'alice', amountCents: 2000 });
+  await seed('squareRevocations/M1', { merchantId: 'M1' });
+  for (const path of ['squareConnections/alice', 'urbanPayAttempts/ugsref', 'squareRevocations/M1', 'listingCheckouts/o']) {
+    // Not even the seller the record belongs to.
+    await assertFails(getDoc(doc(as.seller('alice'), path)), path);
+    await assertFails(setDoc(doc(as.seller('alice'), path), { x: 1 }), path);
+  }
+  for (const path of ['auditLog/a', 'oauth_states/s', 'rateLimits/r', 'listingCheckouts/o', 'squareConnections/alice', 'urbanPayAttempts/ugsref', 'squareRevocations/M1']) {
     await assertFails(getDoc(doc(as.admin(), path)), path);
     await assertFails(setDoc(doc(as.admin(), path), { x: 1 }), path);
   }

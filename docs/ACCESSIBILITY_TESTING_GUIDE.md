@@ -277,7 +277,7 @@ Remove mouse, test everything with keyboard:
    - Verify error messages keyboard-accessible
 
 4. Payment flow
-   - Tab to Stripe input
+   - Tab to the Pay button (the card form is on Square's own page)
    - Enter to submit
    - Verify confirmation with keyboard
 

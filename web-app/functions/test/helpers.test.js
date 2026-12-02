@@ -1,14 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-    isDocId, isRole, escapeHtml, storagePathFromUrl, listingPhotoPaths, unusedPhotoPaths, completedPhotoCutoff, isUnpaidListing, isExpiredDraft, refundablePayments,
+    isDocId, isRole, escapeHtml, storagePathFromUrl, listingPhotoPaths, unusedPhotoPaths, completedPhotoCutoff, isUnpaidListing, isExpiredDraft, refundablePayments, legacyStripePayments,
     approvalEmailHtml,
     rejectionEmailHtml,
     editRefusedEmailHtml,
     contactResponseEmailHtml,
     emailText,
     recentlySignedIn,
-    checkoutReturnUrls,
+    checkoutRedirectUrl,
+    adminNoticeEmailHtml,
 } = require('../lib/helpers');
 
 const photoUrl = (path) =>
@@ -121,14 +122,29 @@ test('isExpiredDraft covers abandoned payments but never paid listings', () => {
     assert.equal(isExpiredDraft({ status: 'pending_approval', draft_expires_at: '2026-10-14T00:00:00Z' }, now), false);
 });
 
-test('refundablePayments picks completed Stripe payments with a PaymentIntent', () => {
+test('refundablePayments picks completed Square payments with a payment ID', () => {
+    const payments = [
+        { id: '1', payment_method: 'square', status: 'completed', transaction_id: 'R2B3Z8WMVt3EAmzYWLZvz7Y69EbZY' },
+        { id: '2', payment_method: 'square', status: 'refunded', transaction_id: 'KkAkhdMsgzn59SM8A89WgKwekxLZY' },
+        { id: '3', payment_method: 'free_period', status: 'completed', amount: 0 },
+        { id: '4', payment_method: 'square', status: 'completed', transaction_id: null },
+        { id: '5', payment_method: 'stripe', status: 'completed', transaction_id: 'pi_123' },
+        { id: '6', payment_method: 'square', status: 'refund_due', transaction_id: 'abc' },
+        { id: '7', payment_method: 'square', status: 'completed', transaction_id: '../payments/x' },
+        { id: '8', payment_method: 'square', status: 'completed', transaction_id: 'GIFT1', square_payments: [{ id: 'GIFT1', amount: 400, currency: 'AUD' }] },
+        { id: '9', payment_method: 'square', status: 'completed', transaction_id: 'X', square_payments: [] },
+        { id: '10', payment_method: 'square', status: 'refund_pending', square_payments: [{ id: 'P', amount: 1000, currency: 'AUD' }] },
+    ];
+    assert.deepEqual(refundablePayments(payments).map((p) => p.id), ['1', '8']);
+});
+
+test('legacyStripePayments finds completed Stripe fees that need a refund by hand', () => {
     const payments = [
         { id: '1', payment_method: 'stripe', status: 'completed', transaction_id: 'pi_123' },
         { id: '2', payment_method: 'stripe', status: 'refunded', transaction_id: 'pi_456' },
-        { id: '3', payment_method: 'free_period', status: 'completed', amount: 0 },
-        { id: '4', payment_method: 'stripe', status: 'completed', transaction_id: null },
+        { id: '3', payment_method: 'square', status: 'completed', transaction_id: 'abc' },
     ];
-    assert.deepEqual(refundablePayments(payments).map((p) => p.id), ['1']);
+    assert.deepEqual(legacyStripePayments(payments).map((p) => p.id), ['1']);
 });
 
 test('editRefusedEmailHtml says the listing is still live and escapes what was typed', () => {
@@ -146,8 +162,28 @@ test('rejectionEmailHtml gives the reason and escapes what the seller or admin t
 
 test('rejectionEmailHtml only mentions a refund when there was one', () => {
     const email = (refunded) => rejectionEmailHtml({ title: 'Sale', reason: 'No', refunded });
-    assert.match(email(10), /A\$10\.00<\/strong> has been refunded/);
     assert.doesNotMatch(email(0), /refund/i);
+});
+
+test('rejectionEmailHtml never claims a refund is finished until Square has finished it', () => {
+    const email = (refundState) => rejectionEmailHtml({ title: 'Sale', reason: 'No', refunded: 10, refundState });
+    // Started (the default): Square is still refunding.
+    assert.match(email(undefined), /A refund of your listing fee of <strong>A\$10\.00<\/strong> has been started/);
+    assert.doesNotMatch(email(undefined), /has been refunded/);
+    assert.match(email('started'), /has been started/);
+    assert.match(email('completed'), /A\$10\.00<\/strong> has been refunded/);
+    // A refund that needs doing by hand (a Stripe payment, or one Square refused).
+    assert.match(email('arranged'), /refund of the listing fee is being arranged/);
+    assert.doesNotMatch(email('arranged'), /has been (refunded|started)/);
+    assert.match(rejectionEmailHtml({ title: 'Sale', reason: 'No', refunded: 0, refundState: 'arranged' }), /being arranged/);
+});
+
+test('adminNoticeEmailHtml escapes its lines and is marked as an admin email', () => {
+    const html = adminNoticeEmailHtml({ heading: 'Square refund failed', lines: ['Listing <b>x</b> needs a refund.', 'Second'], siteUrl: 'https://example.com' });
+    assert.match(html, /Square refund failed/);
+    assert.match(html, /Listing &lt;b&gt;x&lt;\/b&gt; needs a refund\./);
+    assert.match(html, /Second/);
+    assert.match(html, /because you are an Urban Garage Sales admin/);
 });
 
 test('rejectionEmailHtml tells the seller a free listing code they used works again', () => {
@@ -219,22 +255,16 @@ test('recentlySignedIn: only a sign-in within the window counts', () => {
     assert.equal(recentlySignedIn({ auth_time: 'soon' }, 600, now), false);
 });
 
-test('checkoutReturnUrls sends website payments back to the Payment page', () => {
-    assert.deepEqual(checkoutReturnUrls('https://www.example.test', 'sale1'), {
-        success_url: 'https://www.example.test/Payment?id=sale1&session_id={CHECKOUT_SESSION_ID}',
-        cancel_url: 'https://www.example.test/CreateListing?edit=sale1',
-    });
+test('checkoutRedirectUrl sends website payments back to the Payment page to be checked', () => {
+    assert.equal(checkoutRedirectUrl('https://www.example.test', 'sale1'), 'https://www.example.test/Payment?id=sale1&paid=1');
 });
 
-test('checkoutReturnUrls sends iPhone app payments to the public "tap Done" page', () => {
-    assert.deepEqual(checkoutReturnUrls('https://www.example.test', 'sale1', true), {
-        success_url: 'https://www.example.test/app-payment-done?status=success',
-        cancel_url: 'https://www.example.test/app-payment-done?status=cancel',
-    });
+test('checkoutRedirectUrl sends iPhone app payments to the public "tap Done" page', () => {
+    assert.equal(checkoutRedirectUrl('https://www.example.test', 'sale1', true), 'https://www.example.test/app-payment-done?status=success');
 });
 
-test('checkoutReturnUrls only takes the app pages for exactly true', () => {
+test('checkoutRedirectUrl only takes the app page for exactly true', () => {
     for (const notTrue of [false, 'true', 1, {}, null, undefined]) {
-        assert.match(checkoutReturnUrls('https://www.example.test', 'sale1', notTrue).success_url, /\/Payment\?id=sale1/);
+        assert.match(checkoutRedirectUrl('https://www.example.test', 'sale1', notTrue), /\/Payment\?id=sale1&paid=1$/);
     }
 });

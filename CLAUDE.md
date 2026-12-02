@@ -3,7 +3,7 @@
 Read this before you change anything. See `README.md` for the project layout and `docs/DEPLOYMENT.md` for deploy steps. This repo is **public**, so never put secrets, keys, IP addresses or personal details in it.
 
 ## Who decides what
-- The owner approves every merge, every production deploy, every production data change and every change to cloud settings (Vercel firewall, DNS, Firebase Auth, Stripe). Agents prepare the work; the owner says go.
+- The owner approves every merge, every production deploy, every production data change and every change to cloud settings (Vercel firewall, DNS, Firebase Auth, Square, Stripe). Agents prepare the work; the owner says go.
 - Only the Lead (the main Claude session) talks to the owner about merges and deploys. Helper agents (builder, reviewer, tester, security, designer) never merge, deploy or touch production.
 
 ## Before any merge, deploy or data script
@@ -24,7 +24,7 @@ Mention any overlap before going ahead.
 - Production has test listings at real addresses. They must be deleted before launch.
 
 ## Environments
-- **Production** = real Stripe money and real users. Test on staging or locally first.
+- **Production** = real Square money and real users. Test on staging or locally first.
 - **Staging**: Firebase project `urbangaragesale-staging`, branch `staging-setup` (keep it). Local site: `cd web-app && npm run dev:staging` on port **5173**. That's the only localhost port the Maps key allows. Other sessions often already run a server on 5173, 5174 or 5180, so check the port before starting one.
 - Deploy order when rules change: functions → data backfill (if any) → rules → website.
 

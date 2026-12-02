@@ -26,7 +26,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Only full page loads; everything else (scripts, images, Firebase, Stripe) is untouched.
+  // Only full page loads; everything else (scripts, images, Firebase, payments) is untouched.
   if (event.request.mode !== 'navigate') return;
   event.respondWith(
     fetch(event.request).catch(async () => {

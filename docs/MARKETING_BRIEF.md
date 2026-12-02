@@ -34,7 +34,7 @@ change those too.
 Launch Urban Garage Sales (www.urbangaragesales.com.au) on **Monday 1 February 2027** with a full map of real garage sales on day one, and a steady flow of buyers who come back every weekend. Every task serves one of four goals: **collect pre-launch signups, recruit sellers, convert buyers, retain users.**
 
 ### 2. About the product
-A central place to list and find local garage sales (current sales only). Features to promote: favourites, send address to maps, printable posters and sale tags, tap-and-go payments (Stripe), and a record of cash and card sales. Video ads made in Google Veo. Market: Australia, starting in Melbourne; Australian English.
+A central place to list and find local garage sales (current sales only). Features to promote: favourites, send address to maps, printable posters and sale tags, tap-and-go payments (Square), and a record of cash and card sales. Video ads made in Google Veo. Market: Australia, starting in Melbourne; Australian English.
 
 ### 3. Golden rules
 1. A human approves before anything goes public or costs money.

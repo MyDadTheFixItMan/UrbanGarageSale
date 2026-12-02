@@ -21,7 +21,7 @@
 
 ## 2. Critical Risks (Immediate Action Required)
 
-### RISK-001: Third-Party Service Dependencies (Stripe, FireBase, HandyAPI)
+### RISK-001: Third-Party Service Dependencies (Square, FireBase, HandyAPI)
 
 **Risk Statement:** Application relies on external services that could fail or have breaking changes.
 
@@ -43,7 +43,7 @@
 **Evidence of Mitigation:**
 ```
 ✅ Firebase emulator used in CI/CD
-✅ Stripe test environment integrated
+✅ Square test environment integrated
 ✅ Mock factories in setupTests.js
 ✅ API response mocking in tests
 ```
@@ -84,7 +84,7 @@
 
 ### RISK-003: Payment Processing Compliance (PCI-DSS)
 
-**Risk Statement:** Stripe integration must meet PCI-DSS standards to avoid chargebacks/fines.
+**Risk Statement:** Square integration must meet PCI-DSS standards to avoid chargebacks/fines.
 
 | Attribute | Details |
 |-----------|---------|
@@ -94,17 +94,17 @@
 | **Owner** | Finance/DevOps |
 
 **Mitigation Strategy:**
-- [x] Use Stripe hosted checkout (no card data stored)
+- [x] Use Square-hosted checkout (no card data stored)
 - [x] Implement webhook signature verification
 - [x] Log payment transactions
 - [x] Test payment workflows
 - [ ] Annual PCI-DSS compliance audit (Phase 7)
-- [ ] Stripe merchant certification
+- [ ] Square merchant certification
 
 **Evidence:**
 ```
-✅ createStripeCheckout.ts implements secure flow
-✅ verifyStripePayment.ts validates webhooks
+✅ createListingCheckout.ts implements secure flow
+✅ verifyListingPayment.ts validates webhooks
 ✅ No card data stored in Firestore
 ✅ Tests verify security practices
 ```
@@ -348,7 +348,7 @@
 |------|-----------------|-------|--------|
 | RISK-001 | Daily | DevOps | Service status pages |
 | RISK-002 | Weekly | Security | Dependency scan |
-| RISK-003 | Monthly | Finance | Stripe reports |
+| RISK-003 | Monthly | Finance | Square reports |
 | RISK-004 | Weekly | Backend | Code review |
 | RISK-005 | Monthly | Backend | SAST scanning |
 | RISK-006 | Weekly | Frontend | Security audit |

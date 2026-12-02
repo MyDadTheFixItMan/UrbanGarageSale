@@ -15,7 +15,7 @@ This Test Plan defines the comprehensive testing approach for UrbanGarageSale, a
 
 ### 1.2 Scope
 - **Included:** Web app (React), Backend APIs (Deno), Flutter mobile app, integration points
-- **Excluded:** Third-party libraries (assumed tested), Stripe infrastructure, Firebase infrastructure
+- **Excluded:** Third-party libraries (assumed tested), Square infrastructure, Firebase infrastructure
 - **Environment:** Development, Staging, Production
 
 ### 1.3 Objectives
@@ -86,8 +86,8 @@ This Test Plan defines the comprehensive testing approach for UrbanGarageSale, a
 | **LISTING-002** | Filter listings by suburb/distance | Unit | queryClient.test.js | ✅ Pass |
 | **LISTING-003** | View listing details with map | Unit + Component | ListingDetails.test.js | ✅ Pass |
 | **LISTING-004** | Save favorite listings | Feature | savedListings.feature.test.js | ✅ Pass |
-| **PAYMENT-001** | Stripe payment processing | Integration | verifyStripePayment.test.js | ✅ Pass |
-| **PAYMENT-002** | Payment webhook verification | Unit | verifyStripePayment.test.js | ✅ Pass |
+| **PAYMENT-001** | Square payment processing | Integration | verifyListingPayment.test.js | ✅ Pass |
+| **PAYMENT-002** | Payment webhook verification | Unit | verifyListingPayment.test.js | ✅ Pass |
 | **ADMIN-001** | Admin dashboard access control | Feature | administration.feature.test.js | ✅ Pass |
 | **UPLOAD-001** | Image upload and optimization | Unit | imageOptimization.test.js | ✅ Pass |
 | **EMAIL-001** | Email notification sending | Integration | emailNotifications.test.js | ✅ Pass |
@@ -169,7 +169,7 @@ This Test Plan defines the comprehensive testing approach for UrbanGarageSale, a
 | Risk | Impact | Probability | Mitigation |
 |------|--------|-------------|-----------|
 | Firebase initialization in tests | High | Low | Use emulator, skip unit tests with integration alternative |
-| Third-party API dependency (HandyAPI, Stripe) | Medium | Medium | Mock APIs, use test keys |
+| Third-party API dependency (HandyAPI, Square) | Medium | Medium | Mock APIs, use test keys |
 | Browser compatibility issues | Medium | Medium | Plan cross-browser testing Phase 4 |
 | Performance regression | High | Low | Add performance benchmarks Phase 6 |
 

@@ -40,8 +40,9 @@ dependencies:
   cloud_firestore: ^7.1.0
   firebase_auth: ^7.0.1
   
-  # Stripe Payment Integration
-  flutter_stripe: ^14.2.0
+  # Square Mobile Payments SDK (Tap to Pay on iPhone and Android). Pinned: the plugin uses
+  # calendar versions and ships breaking changes in them (see its CHANGELOG).
+  square_mobile_payments_sdk: 2026.10.3
   
   # HTTP Requests
   http: ^1.1.0
@@ -51,8 +52,8 @@ dependencies:
   
   # State Management (optional but recommended)
   provider: ^6.0.0
-  mek_stripe_terminal: ^5.7.3
   permission_handler: ^13.0.2
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:

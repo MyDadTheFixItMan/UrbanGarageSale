@@ -7,7 +7,7 @@ export const SITE_URL = 'https://www.urbangaragesales.com.au';
 export const SITE_NAME = 'Urban Garage Sales';
 
 // Every page of the app. `path` is the address search engines are given (the lowercase ones are
-// the public pages; app pages keep the addresses that emails, Stripe and posters already use).
+// the public pages; app pages keep the addresses that emails, the checkout and posters already use).
 // `index: false` pages are left out of search results.
 export const PAGE_META = Object.freeze({
     Home: {
@@ -54,7 +54,7 @@ export const PAGE_META = Object.freeze({
     AdminDashboard: { path: '/AdminDashboard', title: 'Admin', index: false },
     UrbanPay: { path: '/UrbanPay', title: 'Urban Pay', index: false },
     ListingDetails: { path: '/ListingDetails', title: 'Garage Sale', index: false },
-    // Stripe's return page for payments started in the iPhone app (pages/AppPaymentDone.jsx).
+    // The checkout's return page for payments started in the iPhone app (pages/AppPaymentDone.jsx).
     AppPaymentDone: { path: '/app-payment-done', title: 'Payment', index: false },
 });
 

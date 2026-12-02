@@ -78,6 +78,10 @@ test('sendError shows HttpError messages but hides internal details', async () =
   await sendError(res1, new HttpError(429, 'Too many requests'), 'Ctx');
   assert.deepEqual([res1.statusCode, res1.body], [429, { error: 'Too many requests' }]);
 
+  const withCode = fakeRes();
+  await sendError(withCode, new HttpError(403, 'Not yours', 'payment_not_yours'), 'Ctx');
+  assert.deepEqual([withCode.statusCode, withCode.body], [403, { error: 'Not yours', code: 'payment_not_yours' }]);
+
   const res2 = fakeRes();
   const originalError = console.error;
   console.error = () => {};

@@ -178,28 +178,28 @@ describe('the website (switch has no effect)', () => {
 });
 
 describe('paying for a listing', () => {
-  it('goes to Stripe Checkout on the website', async () => {
-    firebase.functions.invoke.mockResolvedValue({ url: 'https://checkout.stripe.com/x' });
+  it('goes to the Square checkout on the website', async () => {
+    firebase.functions.invoke.mockResolvedValue({ url: 'https://square.link/u/x' });
     openCheckout.mockResolvedValue('redirected');
     await openDraft();
 
     await userEvent.click(screen.getByRole('button', { name: 'Publish my Sale' }));
 
-    await waitFor(() => expect(openCheckout).toHaveBeenCalledWith('https://checkout.stripe.com/x'));
-    expect(firebase.functions.invoke).toHaveBeenCalledWith('createStripeCheckout', { saleId: 'sale-1' });
+    await waitFor(() => expect(openCheckout).toHaveBeenCalledWith('https://square.link/u/x'));
+    expect(firebase.functions.invoke).toHaveBeenCalledWith('createListingCheckout', { saleId: 'sale-1' });
     expect(toast.success).not.toHaveBeenCalledWith(expect.stringMatching(/shows as paid in My Listings/));
   });
 
   it('refreshes and goes to My Listings once Checkout is closed in the app', async () => {
     isNativeApp.mockReturnValue(true);
-    firebase.functions.invoke.mockResolvedValue({ url: 'https://checkout.stripe.com/x' });
+    firebase.functions.invoke.mockResolvedValue({ url: 'https://square.link/u/x' });
     openCheckout.mockResolvedValue('closed');
     await openDraft();
 
     await userEvent.click(screen.getByRole('button', { name: 'Publish my Sale' }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/shows as paid in My Listings/)));
-    expect(firebase.functions.invoke).toHaveBeenCalledWith('createStripeCheckout', { saleId: 'sale-1', app: true });
+    expect(firebase.functions.invoke).toHaveBeenCalledWith('createListingCheckout', { saleId: 'sale-1', app: true });
     isNativeApp.mockReturnValue(false);
   });
 });

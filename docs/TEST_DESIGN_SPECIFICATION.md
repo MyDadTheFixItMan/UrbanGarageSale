@@ -28,10 +28,10 @@
 | **LISTING-008** | View favorite listings | SavedListings page | Favorite list displays correctly | savedListings.feature.test.js | ✅ Pass | 100% |
 | **LISTING-009** | Edit own listing | CreateListing page | Listing updates reflect in database | createListing.feature.test.js | ✅ Pass | 100% |
 | **LISTING-010** | Delete own listing | Listings component | Deleted listings removed from view | listings.feature.test.js | ✅ Pass | 100% |
-| **PAYMENT-001** | Initiate Stripe payment | Payment form | Checkout session created | createStripeCheckout.test.js | ✅ Pass | 100% |
-| **PAYMENT-002** | Process payment transaction | Stripe API | Payment success verified | verifyStripePayment.test.js | ✅ Pass | 100% |
+| **PAYMENT-001** | Initiate Square payment | Payment form | Square checkout page created | createListingCheckout.test.js | ✅ Pass | 100% |
+| **PAYMENT-002** | Process payment transaction | Square API | Payment success verified | verifyListingPayment.test.js | ✅ Pass | 100% |
 | **PAYMENT-003** | Handle payment failures | Payment component | Error message displayed on failure | payments.feature.test.js | ✅ Pass | 100% |
-| **PAYMENT-004** | Webhook verification | Stripe webhook | Payment webhook signature validated | verifyStripePayment.test.js | ✅ Pass | 100% |
+| **PAYMENT-004** | Webhook verification | Square webhook | Payment webhook signature validated | verifyListingPayment.test.js | ✅ Pass | 100% |
 | **PAYMENT-005** | Store payment records | Firestore | Payment transaction logged | payments.feature.test.js | ✅ Pass | 100% |
 | **ADMIN-001** | Admin dashboard access | Admin page | Only admins can access dashboard | administration.feature.test.js | ✅ Pass | 100% |
 | **ADMIN-002** | View all users | Admin dashboard | User list displays correctly | administration.feature.test.js | ✅ Pass | 100% |
@@ -173,20 +173,20 @@ Pass Criteria: Haversine formula accuracy verified
 
 ### 2.3 Payment Tests
 
-#### TEST-PAYMENT-001: Stripe Checkout
+#### TEST-PAYMENT-001: Square Checkout
 ```
 Test ID: PAYMENT-001
-Requirement: System creates Stripe checkout session
+Requirement: System creates Square checkout page
 Test Type: Integration
-Component: createStripeCheckout.test.js
+Component: createListingCheckout.test.js
 Test Method: Should create checkout session
 
 Step 1: User selects "Premium Listing" option
-Step 2: Call createStripeCheckout({ amount, userId })
-Step 3: Verify Stripe session created
+Step 2: Call createListingCheckout({ amount, userId })
+Step 3: Verify the Square checkout page was created
 Step 4: Verify checkout URL generated
 
-Expected Result: Valid Stripe session ID returned
+Expected Result: Valid Square checkout URL returned
 Actual Result: ✅ PASS
 Pass Criteria: User redirected to checkout page
 ```
@@ -194,14 +194,14 @@ Pass Criteria: User redirected to checkout page
 #### TEST-PAYMENT-002: Webhook Verification
 ```
 Test ID: PAYMENT-004
-Requirement: System verifies Stripe webhook signatures
+Requirement: System verifies Square webhook signatures
 Test Type: Unit
-Component: verifyStripePayment.test.js
+Component: verifyListingPayment.test.js
 Test Method: Should validate webhook
 
-Step 1: Receive webhook from Stripe
+Step 1: Receive webhook from Square
 Step 2: Extract signature header
-Step 3: Call verifyStripeWebhook({ event, signature })
+Step 3: Call squareWebhook({ event, signature })
 Step 4: Verify authenticity
 
 Expected Result: Webhook signature valid
@@ -282,7 +282,7 @@ Pass Criteria: Visual quality acceptable
 | CreateListing.jsx | 268 | 290 | 92.4% |
 | imageOptimization.js | 98 | 105 | 93.3% |
 | handyApiService.js | 76 | 85 | 89.4% |
-| verifyStripePayment.ts | 112 | 121 | 92.6% |
+| verifyListingPayment.ts | 112 | 121 | 92.6% |
 | **TOTAL** | **1,037** | **1,114** | **93.1%** |
 
 ### 3.2 Test Distribution
@@ -362,7 +362,7 @@ Every test case traces back to a business requirement:
 - [ ] WCAG 2.1 AA accessibility audit
 - [ ] Australian Privacy Act compliance
 - [ ] Data residency verification
-- [ ] PCI-DSS Stripe integration audit
+- [ ] PCI-DSS Square integration audit
 
 ---
 

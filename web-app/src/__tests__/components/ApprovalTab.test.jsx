@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { firebase } from '@/api/firebaseClient';
 import ApprovalTab from '@/pages/admin/ApprovalTab';
+import { toast } from 'sonner';
+
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn() } }));
 
 jest.mock('@/api/firebaseClient', () => ({
   firebase: {
@@ -98,6 +101,27 @@ describe('ApprovalTab', () => {
 
     expect(await screen.findByText('No pending listings')).toBeInTheDocument();
     expect(screen.queryByText('Edited')).not.toBeInTheDocument();
+  });
+
+  const rejectWith = async (result) => {
+    firebase.entities.GarageSale.reject.mockResolvedValue(result);
+    openTab({ listings: [pendingListing] });
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject listing' }));
+    await userEvent.type(await screen.findByLabelText('Reason'), 'Not a garage sale');
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(firebase.entities.GarageSale.reject).toHaveBeenCalledWith('sale-2', 'Not a garage sale'));
+  };
+
+  it('says a Square refund has been started, not finished', async () => {
+    await rejectWith({ success: true, refunded: 10, refundState: 'started', emailed: true });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/refund of .*10\.00.* started/)));
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('warns the admin when a Stripe-paid fee needs refunding by hand', async () => {
+    await rejectWith({ success: true, refunded: 0, refundState: 'arranged', manualRefunds: 1, emailed: true });
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringMatching(/Stripe Dashboard/)));
+    expect(toast.success).toHaveBeenCalledWith('Listing rejected');
   });
 
   it('still approves new listings', async () => {

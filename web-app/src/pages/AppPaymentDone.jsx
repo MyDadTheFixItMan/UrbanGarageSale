@@ -1,10 +1,11 @@
 import React from 'react';
 import { CheckCircle2, XCircle } from 'lucide-react';
 
-// Where Stripe Checkout lands when it was opened from the iPhone app (createStripeCheckout with
-// app: true). Checkout runs in a Safari sheet over the app, where the seller isn't signed in, so
-// this page needs no sign-in and checks nothing: Stripe's webhook records the payment, and the
-// app refreshes My Listings when the seller taps Done. Not in search results (lib/seo/site.js).
+// Where the Square checkout lands when it was opened from the iPhone app (createListingCheckout
+// with app: true). The checkout runs in a Safari sheet over the app, where the seller isn't signed
+// in, so this page needs no sign-in and checks nothing: the Square webhook records the payment,
+// and the app refreshes My Listings when the seller taps Done. Square only comes here after a
+// payment; ?status=cancel is kept for links from before. Not in search results (lib/seo/site.js).
 export default function AppPaymentDone() {
     const paid = new URLSearchParams(window.location.search).get('status') === 'success';
     const Icon = paid ? CheckCircle2 : XCircle;

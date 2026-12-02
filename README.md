@@ -8,8 +8,8 @@ Live at **https://www.urbangaragesales.com.au**.
 | Folder | What it is | Deployed to |
 |---|---|---|
 | `web-app/` | React + Vite website | Vercel project `web-app` |
-| `web-app/functions/` | Firebase Cloud Functions (listing fee checkout, Stripe webhook, free listing codes, admin emails, user deletion) | Firebase |
-| `api/` | Serverless API for Urban Pay, Stripe Connect and 2FA (`api/_shared/` holds shared helpers) | Vercel project `urban-garage-sale` |
+| `web-app/functions/` | Firebase Cloud Functions (listing fee checkout through Square, Square webhook, free listing codes, admin emails, user deletion) | Firebase |
+| `api/` | Serverless API for Urban Pay (Square), connecting sellers' Square accounts and 2FA (`api/_shared/` holds shared helpers) | Vercel project `urban-garage-sale` |
 | `public/` | Holding page for the API domain | Vercel project `urban-garage-sale` |
 | `lib/`, `android/`, `ios/`, … | Flutter mobile app (Urban Pay, Tap to Pay) | App stores |
 | `android-twa/` | Shoppers' Android app (opens the website) | Google Play |
@@ -46,14 +46,14 @@ npm run build   # production build (debug logging is stripped automatically)
 ## Security model (summary)
 
 - **Firestore rules** are the main access control: users can't change their role, 2FA flag,
-  Stripe status or payment status; sales and stats are written only by the server; the public
+  Square connection or payment status; sales and stats are written only by the server; the public
   can read only active listings.
 - **Two-factor authentication** uses Firebase multi-factor auth (SMS). Creating listings,
   Urban Pay and all admin actions require a session that passed the SMS step; the API and the
   rules both check this.
-- **Payments**: listing fees are confirmed server-side with Stripe (plus a signed webhook);
-  card sales are recorded only after Stripe confirms them and go to the seller's own Stripe
-  account.
+- **Payments** (Square): listing fees are confirmed server-side with Square (plus a signed
+  webhook); card sales are recorded only after Square confirms them and go to the seller's own
+  Square account.
 - **Secrets** are never stored in the repo: Vercel environment variables for the API,
   Google Secret Manager for Cloud Functions. `.env*` files are git-ignored.
 

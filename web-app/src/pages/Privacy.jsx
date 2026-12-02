@@ -65,7 +65,7 @@ export default function Privacy() {
                     <div>
                         <h1 className="text-3xl font-bold text-navy-dark mb-2">Privacy Policy</h1>
                         <p className="text-slate-600 mb-6">Urban Garage Sales</p>
-                        <p className="text-sm text-slate-500 mb-6">Last updated: November 2026</p>
+                        <p className="text-sm text-slate-500 mb-6">Last updated: 2 December 2026</p>
 
                         <div className="prose prose-sm max-w-none text-slate-700 space-y-4">
                             <p className="italic">Urban Garage Sales values your privacy. This policy explains how we collect, use, disclose and protect your personal information in line with the Privacy Act 1988 (Cth) and the Australian Privacy Principles (APPs).</p>
@@ -75,8 +75,10 @@ export default function Privacy() {
                                 <ul className="list-disc list-inside space-y-1">
                                     <li>Account details: name, email address, mobile phone number, residential address, suburb, postcode and state.</li>
                                     <li>Listing details: sale description, address, dates and times, and any photos you upload.</li>
-                                    <li>Urban Pay records: amounts, descriptions and dates of sales you record. Card details are entered directly with Stripe; we never see or store card numbers.</li>
-                                    <li>Stripe account status if you enable card payments (Stripe collects identity and bank details directly for its own verification).</li>
+                                    <li>Listing fee payments: the amount, date and the payer's email address that Square gives us, kept with the payment record. Card details are handled by Square; we never see or store card numbers.</li>
+                                    <li>Urban Pay records: amounts, descriptions and dates of sales you record. Card payments are handled by Square; we never see or store card numbers.</li>
+                                    <li>If you connect a Square account for Urban Pay card payments: your Square business name, merchant ID, location and account status, and an encrypted Square authorisation that lets the app take payments into your account. We delete it, and ask Square to end it, when you disconnect Square or delete your account. Square collects identity, business and bank details directly when you open a Square account.</li>
+                                    <li>When you take a card payment in the Urban Pay app, Square's payment software in the app uses your phone's precise location and device identifiers (on Android, through the phone state permission) to check that payments are genuine.</li>
                                     <li>Messages you send us through the contact form.</li>
                                     <li>Technical data such as IP address, device type and cookies.</li>
                                     <li>Which link or campaign first brought you to the site (for example one of our Facebook posts), recorded when you create an account.</li>
@@ -103,7 +105,7 @@ export default function Privacy() {
                                 <p>We do not sell or trade your personal information. We share it only with service providers who help us run the platform, and where required by law:</p>
                                 <ul className="list-disc list-inside space-y-1 ml-4">
                                     <li><strong>Google (Firebase and Google Maps)</strong> – account login, data storage, photo storage and address lookup;</li>
-                                    <li><strong>Stripe</strong> – listing fee and card payment processing, and seller account verification;</li>
+                                    <li><strong>Square</strong> – listing fee and Urban Pay card payment processing, and verifying Urban Pay sellers' Square accounts;</li>
                                     <li><strong>Twilio SendGrid</strong> – sending service emails;</li>
                                     <li><strong>Anthropic (Claude)</strong> – automatically checking the text and photos of listings against our Listing Rules before they go live, and planning our marketing from totals of registrations and listings by suburb (no names, contact details or street addresses are sent for this);</li>
                                     <li><strong>Vercel</strong> – hosting our payment services.</li>

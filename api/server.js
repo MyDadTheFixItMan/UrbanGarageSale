@@ -33,15 +33,15 @@ app.use(express.json({ limit: '1mb' }));
 const routes = {
   '/api/listingPreview': './listingPreview.js',
   '/api/setUserClaims': './setUserClaims.ts',
-  '/api/stripeTerminal/createConnectionToken': './stripeTerminal/createConnectionToken.js',
-  '/api/urbanPayment/createPaymentIntent': './urbanPayment/createPaymentIntent.js',
   '/api/urbanPayment/recordSale': './urbanPayment/recordSale.js',
-  '/api/urbanPayment/recordTapToPaySale': './urbanPayment/recordTapToPaySale.js',
-  '/api/urbanPayment/initializeTapToPayReader': './urbanPayment/initializeTapToPayReader.js',
-  '/api/urbanPayment/enableStripeConnect': './urbanPayment/enableStripeConnect.js',
-  '/api/urbanPayment/verifyStripeConnectStatus': './urbanPayment/verifyStripeConnectStatus.js',
-  '/api/urbanPayment/initiateStripeOAuth': './urbanPayment/initiateStripeOAuth.js',
-  '/api/urbanPayment/handleStripeOAuthCallback': './urbanPayment/handleStripeOAuthCallback.js',
+  '/api/urbanPayment/initiateSquareOAuth': './urbanPayment/initiateSquareOAuth.js',
+  '/api/urbanPayment/handleSquareOAuthCallback': './urbanPayment/handleSquareOAuthCallback.js',
+  '/api/urbanPayment/verifySquareConnectStatus': './urbanPayment/verifySquareConnectStatus.js',
+  '/api/urbanPayment/disconnectSquare': './urbanPayment/disconnectSquare.js',
+  '/api/urbanPayment/authorizeSquareDevice': './urbanPayment/authorizeSquareDevice.js',
+  '/api/urbanPayment/startCardPayment': './urbanPayment/startCardPayment.js',
+  '/api/urbanPayment/recordCardSale': './urbanPayment/recordCardSale.js',
+  '/api/urbanPayment/refreshSquareTokens': './urbanPayment/refreshSquareTokens.js',
 };
 
 for (const [route, modulePath] of Object.entries(routes)) {

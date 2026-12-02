@@ -113,9 +113,9 @@ describe('openCheckout', () => {
     };
 
     let outcome;
-    const opening = openCheckout('https://checkout.stripe.com/c/pay/cs_test').then((result) => { outcome = result; });
+    const opening = openCheckout('https://square.link/u/test').then((result) => { outcome = result; });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(nativePlugins.Browser.open).toHaveBeenCalledWith({ url: 'https://checkout.stripe.com/c/pay/cs_test', presentationStyle: 'fullscreen' });
+    expect(nativePlugins.Browser.open).toHaveBeenCalledWith({ url: 'https://square.link/u/test', presentationStyle: 'fullscreen' });
     expect(outcome).toBeUndefined();
 
     closeSheet();
@@ -131,7 +131,7 @@ describe('openCheckout', () => {
       addListener: jest.fn(async () => ({ remove })),
       open: jest.fn().mockRejectedValue(new Error('No sheet')),
     };
-    await expect(openCheckout('https://checkout.stripe.com/x')).rejects.toThrow('No sheet');
+    await expect(openCheckout('https://square.link/u/x')).rejects.toThrow('No sheet');
     expect(remove).toHaveBeenCalled();
   });
 });

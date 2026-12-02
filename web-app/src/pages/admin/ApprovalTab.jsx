@@ -12,12 +12,12 @@ import {
     DialogTitle,
     DialogDescription,
 } from "@/components/ui/dialog";
-import { formatAud } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/listings';
 import ListingEditRow from './ListingEditRow';
 import ListingRow from './ListingRow';
 import { ADMIN_KEY, usePagedQuery, LoadMoreButton, ListLoading } from './usePagedQuery';
 import { SectionHeading } from './adminUi';
+import { rejectionToast } from './rejectionToast';
 
 const errorText = (error) => error.message || error.code || 'Unknown error';
 
@@ -115,10 +115,9 @@ export default function ApprovalTab() {
         mutationFn: ({ listingId, reason }) => firebase.entities.GarageSale.reject(listingId, reason),
         onSuccess: (result) => {
             queryClient.invalidateQueries({ queryKey: [ADMIN_KEY] });
-            let message = 'Listing rejected';
-            if (result?.refunded) message = `Listing rejected and ${formatAud(result.refunded, { withCode: true })} refunded`;
-            else if (result?.returnedCodes?.length) message = 'Listing rejected. Their free listing code can be used again.';
+            const { message, warning } = rejectionToast(result);
             toast.success(message);
+            if (warning) toast.warning(warning);
             if (!result?.emailed) {
                 toast.warning("The seller couldn't be emailed. They can still see the reason on their profile.");
             }

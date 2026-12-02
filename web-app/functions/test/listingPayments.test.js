@@ -399,7 +399,8 @@ async function pendingRefund() {
 
 test('a completed refund marks the record refunded, once', async () => {
     await pendingRefund();
-    square.refunds.REFUND1 = { id: 'REFUND1', status: 'COMPLETED', payment_id: 'PAY1', order_id: 'ORDER1' };
+    // Square gives a refund the ID of a new return order, not the listing fee's order.
+    square.refunds.REFUND1 = { id: 'REFUND1', status: 'COMPLETED', payment_id: 'PAY1', order_id: 'RETURN_ORDER1' };
     assert.equal(await fees.updateRefund('REFUND1'), 'refunded');
     const record = await recordData('ORDER1');
     assert.equal(record.status, 'refunded');

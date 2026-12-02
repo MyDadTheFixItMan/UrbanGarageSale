@@ -295,10 +295,10 @@ function createListingPayments({ db, FieldValue, getSquare, logger, feeCents, ra
         const square = getSquare();
         const refund = await square.getRefund(refundId);
         if (!refund?.id) return null;
-        let orderId = refund.order_id;
-        if (!isDocId(orderId) && isDocId(refund.payment_id)) {
-            orderId = (await square.getPayment(refund.payment_id))?.order_id;
-        }
+        // The refund's own order_id is the return order Square makes for the refund, not the
+        // listing fee's order, so find that through the refunded payment.
+        if (!isDocId(refund.payment_id)) return null;
+        const orderId = (await square.getPayment(refund.payment_id))?.order_id;
         if (!isDocId(orderId)) return null;
 
         const ref = recordRef(orderId);

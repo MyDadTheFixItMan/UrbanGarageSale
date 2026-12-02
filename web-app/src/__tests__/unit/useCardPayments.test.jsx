@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 jest.mock('@/api/firebaseClient', () => ({
-  firebase: { auth: { me: jest.fn() }, currentUser: null },
+  firebase: { auth: { me: jest.fn(), isAuthenticated: jest.fn(() => Promise.resolve(true)) }, currentUser: null },
 }));
 jest.mock('@/lib/api-base', () => ({ API_BASE_URL: '', apiFetch: jest.fn() }));
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn(), info: jest.fn(), loading: jest.fn() } }));
@@ -51,6 +51,21 @@ describe('useCardPayments returning from Square', () => {
     expect(url).toBe('/api/urbanPayment/handleSquareOAuthCallback');
     expect(JSON.parse(options.body)).toEqual({ code: 'sq0cgb-abc', state: 'a'.repeat(64) });
     await waitFor(() => expect(window.location.search).toBe('?tab=payments'));
+  });
+
+  it('waits for sign-in to load in the popup before finishing', async () => {
+    // A fresh popup page has no signed-in user until Firebase restores the session.
+    firebase.currentUser = null;
+    let restore;
+    firebase.auth.isAuthenticated.mockImplementationOnce(() => new Promise((resolve) => { restore = resolve; }));
+    apiFetch.mockImplementation(() => okJson({ cardPaymentsEnabled: true }));
+    openProfile('?code=c&state=s', { name: 'squareOAuth' });
+    expect(apiFetch).not.toHaveBeenCalled();
+    firebase.currentUser = { getIdToken: () => Promise.resolve('token') };
+    await act(async () => restore(true));
+    await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+    expect(apiFetch.mock.calls[0][0]).toBe('/api/urbanPayment/handleSquareOAuthCallback');
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('says so when the seller declines on Square, without calling the API', () => {

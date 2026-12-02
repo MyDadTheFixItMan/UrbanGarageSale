@@ -6,7 +6,10 @@ import { API_BASE_URL, apiFetch } from '@/lib/api-base';
 const SQUARE_POPUP_NAME = 'squareOAuth';
 
 // POSTs to our API as the signed-in user and returns the JSON body.
+// Waits for Firebase to restore the session first: Square's redirect opens a fresh page (in the
+// popup) that runs this before sign-in has loaded.
 async function postApi(path, body) {
+    await firebase.auth.isAuthenticated();
     const currentUser = firebase.currentUser;
     if (!currentUser) throw new Error('Not authenticated');
     const token = await currentUser.getIdToken();
